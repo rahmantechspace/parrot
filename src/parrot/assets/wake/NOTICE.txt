@@ -1,0 +1,5 @@
+frontend.npz: weights of openWakeWord's melspectrogram and embedding models
+(https://github.com/dscripka/openWakeWord, Apache-2.0; the embedding network is
+Google's speech_embedding model, Apache-2.0), converted to numpy arrays.
+hey_parrot.npz: "Hey Parrot" classifier head trained for Parrot on synthetic
+speech (Piper TTS voices) and openWakeWord's precomputed negative features.

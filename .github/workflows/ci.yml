@@ -1,0 +1,55 @@
+name: CI
+
+# Runs only when started by hand (Actions > CI > Run workflow): the account has no Actions budget, so automatic
+# runs on every push just fail. The suite is run on the development Mac before every commit; run this when
+# Windows needs checking.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true          # a newer push replaces the run still going
+
+jobs:
+  # Windows runs on every push: it is the platform that can't be tested on the development Mac.
+  windows:
+    name: Tests (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check src tests --select F,E9
+      - name: Tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q -p no:cacheprovider
+
+  # macOS minutes cost ten times as much on a private repository, and the suite already runs on the Mac
+  # before every commit: run it here only on request (Actions > CI > Run workflow) and for releases.
+  macos:
+    name: Tests (macOS)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check src tests --select F,E9
+      - name: Tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q -p no:cacheprovider

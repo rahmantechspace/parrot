@@ -1,0 +1,83 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "parrot-voice"
+dynamic = ["version"]
+description = "Parrot: speak anywhere, polished text appears where your cursor is. Windows and macOS, any AI provider."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Parrot contributors" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Environment :: X11 Applications :: Qt",
+]
+dependencies = [
+    "PySide6>=6.7",
+    "numpy>=1.26",
+    "pillow>=10.0",
+    "requests>=2.31",
+    "sounddevice>=0.4.6",
+    "soundfile>=0.12",
+    "platformdirs>=4.0",
+    "keyring>=25.0",
+    "anthropic>=1.11",
+    # Windows integration
+    "pywin32>=306; sys_platform == 'win32'",
+    "comtypes>=1.4; sys_platform == 'win32'",
+    "psutil>=5.9; sys_platform == 'win32'",
+    # macOS integration
+    "pyobjc-core>=10.0; sys_platform == 'darwin'",
+    "pyobjc-framework-Cocoa>=10.0; sys_platform == 'darwin'",
+    "pyobjc-framework-Quartz>=10.0; sys_platform == 'darwin'",
+    "pyobjc-framework-ApplicationServices>=10.0; sys_platform == 'darwin'",
+]
+
+[project.optional-dependencies]
+# Offline speech-to-text (no network, no account): ~75-1500 MB model download on first use
+local = ["faster-whisper>=1.0"]
+dev = ["pytest>=8.0", "pytest-qt>=4.4", "ruff>=0.6", "pyinstaller>=6.6"]
+
+[project.scripts]
+parrot = "parrot.__main__:main"
+
+[project.gui-scripts]
+parrot-gui = "parrot.__main__:main"
+
+[tool.hatch.version]
+path = "src/parrot/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/parrot"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "windows: needs Windows",
+    "macos: needs macOS",
+    "live: talks to a real AI provider (needs API keys; skipped by default)",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "I", "UP", "RUF100"]
+ignore = [
+    "E501",    # long regex / prompt literals are intentional
+    "E731",
+    "B008",
+    "UP007",
+    "B905",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]

@@ -1,0 +1,18 @@
+# Decisions log
+
+| Date | Decision | Why |
+|---|---|---|
+| 4 Oct 2026 | Targets: **Windows and macOS** (Linux later) | Where the users are; Wayland blocks global hotkeys/typing |
+| 4 Oct 2026 | **Vendor-neutral AI**: OpenAI-compatible (OpenAI, Groq, xAI Grok, OpenRouter, Mistral, DeepSeek, Ollama, LM Studio, Azure, custom), native Anthropic, native Gemini, offline Whisper | No lock-in to one provider; users bring their own key or run fully offline |
+| 4 Oct 2026 | **Refactor/port, not rewrite**: keep the tested pure logic (prompts, languages, voice commands, sheets planner, workplace guard, wake word) | Hundreds of real-use fixes live in that code |
+| 4 Oct 2026 | **UI: Qt (PySide6)** | One codebase, true transparent non-activating windows on both OSes, 60fps custom drawing, keeps Python core. Native SwiftUI would be prettier on Mac only (two codebases); web shells are weak at focus-safe floating windows, hotkeys and the notch |
+| 4 Oct 2026 | Premium design bar: custom design system, SVG icons (no emoji), native blur materials, system fonts, spring motion, no stock widgets look | User requirement: "premium, no compromise, no bugs" |
+| 4 Oct 2026 | **No keyboard hooks on either OS**: Windows RegisterHotKey, macOS Carbon RegisterEventHotKey | Never slows/sees the user's typing; no Input Monitoring permission on Mac |
+| 4 Oct 2026 | macOS default shortcut **⌥Space** (Windows keeps Ctrl+Space) | Ctrl+Space switches input sources on macOS |
+| 4 Oct 2026 | API keys in the **OS keychain**, entered in onboarding/Settings with auto-detection + live test | Security + great first-run UX |
+| 4 Oct 2026 | Apps identified through a **cross-platform registry** (`apps.py`) | Same styles/rules work for `outlook.exe` and `com.microsoft.Outlook` |
+| 4 Oct 2026 | Email **sign-off is a setting** (closing + name, default = account's full name) | Was hard-wired to one user |
+| 4 Oct 2026 | **Notch mode** on Macs with a camera notch: the parrot peeks out of the notch | User request; geometry from `NSScreen.auxiliaryTopLeft/RightArea` |
+| 4 Oct 2026 | Keep Excel automation and Teams/Outlook @mentions on both OSes (macOS via AppleScript / Accessibility) | Core value for office users |
+| 4 Oct 2026 | 2.0 adds: quick actions on selection, context-aware replies, auto-learn from edits, voice launcher/app actions, file transcription, clipboard-free typing on Mac | Daily-driver value |
+| 6 Oct 2026 | **Extension hook, not a fork**, for company builds: `parrot_ext.register(add_spec)` + `PARROT_EXT_SRC` in the PyInstaller spec | A company-specific provider and its build can live in a separate private repo; this repo stays vendor-neutral and gets every fix once |

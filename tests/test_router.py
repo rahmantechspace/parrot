@@ -1,0 +1,290 @@
+"""Choosing which AI provider Parrot uses when several are connected."""
+import pytest
+
+from parrot import config
+from parrot.ai.router import AIRouter
+
+
+@pytest.fixture
+def settings(tmp_path, monkeypatch):
+    for var in ("OPENAI_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
+                "XAI_API_KEY", "OPENROUTER_API_KEY", "MISTRAL_API_KEY", "DEEPSEEK_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-openai-000000000000")
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_test_groq_000000000000")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-000000000000")
+    s = config.Store(tmp_path / "settings.json", config.DEFAULT_SETTINGS)
+    s.set("providers", {"openai": {"enabled": True}, "groq": {"enabled": True}, "anthropic": {"enabled": True}})
+    return s
+
+
+def providers(router, job):
+    """Providers in the order they would be tried (each may contribute a main model and backups)."""
+    out = []
+    for r in router.chain(job):
+        if r.provider not in out:
+            out.append(r.provider)
+    return out
+
+
+def test_automatic_uses_the_built_in_order(settings):
+    r = AIRouter(settings)
+    assert r.default_provider() is None
+    assert providers(r, "polish")[0] == "openai"
+    assert providers(r, "stt")[0] == "openai"
+
+
+def test_the_default_provider_is_used_for_everything_it_can_do(settings):
+    settings.set("default_provider", "groq")
+    r = AIRouter(settings)
+    assert r.default_provider() == "groq"
+    assert providers(r, "polish")[0] == "groq" and providers(r, "stt")[0] == "groq"
+    assert providers(r, "polish")[1:] == ["openai", "anthropic"]         # the others stay as backup
+    assert r.describe("polish").startswith("Groq")
+
+
+def test_jobs_the_default_cannot_do_go_to_the_next_provider(settings):
+    settings.set("default_provider", "anthropic")                        # Claude doesn't transcribe speech
+    r = AIRouter(settings)
+    assert providers(r, "polish")[0] == "anthropic"
+    assert "anthropic" not in providers(r, "stt") and providers(r, "stt")[0] == "openai"
+
+
+def test_a_default_that_is_no_longer_connected_falls_back_to_automatic(settings):
+    settings.set("default_provider", "gemini")                           # no Gemini key
+    r = AIRouter(settings)
+    assert r.default_provider() is None and providers(r, "polish")[0] == "openai"
+
+
+def test_picking_one_provider_never_races_a_second_key(settings, monkeypatch):
+    used = []
+
+    def attempt(self, job, route, call, depth=0):
+        used.append(route.provider)
+
+        class Res:
+            text = "ok"
+        return Res()
+
+    monkeypatch.setattr(AIRouter, "_attempt", attempt)
+    monkeypatch.setattr(AIRouter, "chat", lambda self, job, system, user, max_tokens=2000, timeout=25:
+                        (used.append(self.chain(job)[0].provider), "ok")[1])
+    settings.set("default_provider", "groq")
+    r = AIRouter(settings)
+    text, _route = r.chat_hedged("polish", "sys", "hello", hedge=True)
+    assert text == "ok" and used == ["groq"]                             # only the chosen key was spent
+    used.clear()
+    settings.set("default_provider", None)                               # automatic: racing is allowed
+    r = AIRouter(settings)
+    r.chat_hedged("polish", "sys", "hello", hedge=True)
+    import time
+    end = time.time() + 2
+    while len(set(used)) < 2 and time.time() < end:                      # the second racer runs on another thread
+        time.sleep(0.01)
+    assert len(set(used)) == 2
+
+
+def test_a_job_can_be_pinned_to_its_own_provider_and_model(settings):
+    """Speech on Groq, writing on Claude: each job can have its own provider and model."""
+    settings.set("default_provider", "openai")
+    settings.set("routes", {"stt": ["groq:whisper-large-v3"], "polish": ["anthropic:claude-haiku-4-5"]})
+    r = AIRouter(settings)
+    assert str(r.chain("stt")[0]) == "groq:whisper-large-v3"
+    assert str(r.chain("polish")[0]) == "anthropic:claude-haiku-4-5"
+    assert r.chain("command")[0].provider == "openai"                    # not pinned: follows the default
+    assert providers(r, "polish")[1] == "openai"                         # the default is the backup
+    assert r.job_override("stt").provider == "groq" and r.job_override("command") is None
+    assert r.able("stt") == ["openai", "groq"]                           # Claude can't transcribe
+
+
+def test_a_pin_to_a_removed_provider_is_ignored(settings):
+    settings.set("routes", {"polish": ["gemini:gemini-2.5-flash"]})      # no Gemini key
+    r = AIRouter(settings)
+    assert r.job_override("polish") is None and r.chain("polish")[0].provider == "openai"
+
+
+def test_model_lists_are_remembered_between_runs(tmp_path, monkeypatch):
+    from parrot.ai import model_cache
+    from parrot.ai.base import ModelInfo
+    monkeypatch.setenv("PARROT_DATA_DIR", str(tmp_path))
+    assert model_cache.stale("openai") and model_cache.get("openai") == []
+    model_cache.save("openai", [ModelInfo("gpt-4.1", "GPT-4.1", frozenset({"polish", "command"})),
+                                ModelInfo("gpt-4o-transcribe", "", frozenset({"stt"})),
+                                ModelInfo("my-fine-tune", "", frozenset({"polish"}))])
+    assert not model_cache.stale("openai")
+    polish = model_cache.choices("openai", "polish")
+    assert "my-fine-tune" in polish and "gpt-4.1" in polish and "gpt-4o-transcribe" not in polish
+    assert model_cache.choices("openai", "polish", current="typed-by-hand")[0] == "typed-by-hand"
+    model_cache.forget("openai")
+    assert model_cache.get("openai") == []
+
+
+def test_model_lists_leave_out_models_that_cannot_write_text():
+    from parrot.ai.openai_compat import classify_model
+    for good in ("gpt-4.1-mini", "gpt-5-mini", "o4-mini", "llama-3.3-70b-versatile", "grok-4-fast-non-reasoning"):
+        assert "polish" in classify_model(good), good
+    for bad in ("gpt-realtime-mini", "gpt-audio", "gpt-4o-mini-search-preview", "sora-2", "gpt-5.1-codex",
+                "gpt-3.5-turbo-instruct", "text-embedding-3-small", "omni-moderation-latest", "gpt-image-1"):
+        assert classify_model(bad) == frozenset(), bad
+    assert classify_model("gpt-4o-mini-transcribe") == frozenset({"stt"})
+    assert classify_model("whisper-large-v3-turbo") == frozenset({"stt"})
+    assert classify_model("gpt-4o-mini-tts") == frozenset({"tts"})
+
+
+def test_gemini_can_read_aloud_so_a_gemini_default_covers_every_job(settings, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaTestKey0000000000000000000000000000")
+    settings.set("providers", {**settings.get("providers"), "gemini": {"enabled": True}})
+    settings.set("default_provider", "gemini")
+    r = AIRouter(settings)
+    for job in ("stt", "polish", "command", "vision", "tts"):
+        assert r.chain(job)[0].provider == "gemini", job
+
+
+def test_gemini_speak_returns_the_audio_and_uses_a_gemini_voice(monkeypatch):
+    import base64
+
+    from parrot.ai import gemini as g
+    from parrot.ai.catalog import SPECS, build
+    sent = {}
+
+    def fake_post(url, body, headers, provider, model, timeout):
+        sent.update(url=url, body=body)
+        return {"candidates": [{"content": {"parts": [{"inlineData": {
+            "mimeType": "audio/L16;codec=pcm;rate=24000", "data": base64.b64encode(bytes([1, 0]) * 2400).decode()}}]}}]}
+
+    monkeypatch.setattr(g.http, "post_json", fake_post)
+    p = build(SPECS["gemini"], "AIzaTestKey", None)
+    audio, mime = p.speak("Hello there.", "gemini-2.5-flash-preview-tts", "alloy")     # an OpenAI voice name was saved
+    assert len(audio) == 4800 and "24000" in mime
+    cfg = sent["body"]["generationConfig"]
+    assert cfg["responseModalities"] == ["AUDIO"]
+    assert cfg["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Kore"
+    assert sent["url"].endswith("gemini-2.5-flash-preview-tts:generateContent")
+
+
+def test_voices_follow_the_provider():
+    from parrot.voice.audio_codec import voice_for, voices_for
+    assert "Kore" in voices_for("gemini") and "alloy" in voices_for("openai")
+    assert voice_for("gemini", "Puck") == "Puck" and voice_for("gemini", "nova") == "Zephyr"
+    assert voice_for("openai", "alloy") == "alloy" and voice_for("openai", "Zephyr") == "nova"
+    assert voice_for("gemini", None) in voices_for("gemini") and voice_for("openai", "???") in voices_for("openai")
+
+
+def test_the_default_model_is_the_best_one_the_account_really_has(settings, tmp_path, monkeypatch):
+    from parrot.ai import model_cache
+    from parrot.ai.base import ModelInfo
+    monkeypatch.setenv("PARROT_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaTestKey0000000000000000000000000000")
+    settings.set("providers", {"gemini": {"enabled": True}})
+    r = AIRouter(settings)
+    assert r.default_model("gemini", "tts") == "gemini-2.5-flash-preview-tts"          # models unknown: safe default
+    model_cache.save("gemini", [ModelInfo("gemini-2.5-flash-preview-tts", "", frozenset({"tts"})),
+                                ModelInfo("gemini-3.8-flash-tts", "", frozenset({"tts"}))])
+    assert r.default_model("gemini", "tts") == "gemini-3.8-flash-tts"                  # the faster one it has
+    settings.set("providers", {"gemini": {"enabled": True, "models": {"tts": "gemini-2.5-pro-preview-tts"}}})
+    assert AIRouter(settings).default_model("gemini", "tts") == "gemini-2.5-pro-preview-tts"   # the user's pick wins
+
+
+def test_a_retired_model_is_remembered_and_never_used_again(settings, tmp_path, monkeypatch):
+    """Gemini listed gemini-2.5-flash but answered 'no longer available': every job silently went to OpenAI."""
+    from parrot.ai import model_cache
+    from parrot.ai.errors import ModelError
+    from parrot.ai.router import Route
+    monkeypatch.setenv("PARROT_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaTestKey0000000000000000000000000000")
+    settings.set("providers", {"gemini": {"enabled": True}, "openai": {"enabled": True}})
+    settings.set("default_provider", "gemini")
+    r = AIRouter(settings)
+    first = r.chain("command")[0]
+    assert first.provider == "gemini"
+    r.bench(first, ModelError("retired", status=404, provider="gemini", model=first.model))
+    assert first.model in model_cache.dead("gemini")
+    again = AIRouter(settings).chain("command")
+    assert again[0].provider == "gemini" and again[0].model != first.model      # the next Gemini model, not OpenAI
+    assert first.model not in [x.model for x in again if x.provider == "gemini"]
+    assert first.model not in model_cache.choices("gemini", "command")
+    assert Route("gemini", first.model) not in again
+
+
+def test_a_rate_limit_rests_one_model_briefly_not_the_whole_provider(settings, monkeypatch):
+    import types
+
+    from parrot.ai import http
+    from parrot.ai.errors import QuotaError, RateLimitError
+    resp = types.SimpleNamespace(ok=False, status_code=429, text='{"error": {"message": "You exceeded your current '
+                                 'quota, please check your plan and billing details.", "details": [{"retryDelay": "37s"}]}}')
+    with pytest.raises(RateLimitError) as e:
+        http.raise_for(resp, "gemini", "gemini-flash-latest")
+    assert 30 <= e.value.retry_s <= 60
+    empty = types.SimpleNamespace(ok=False, status_code=429, text='{"error": {"message": "You exceeded your current '
+                                  'quota, please check your plan and billing details.", "type": "insufficient_quota"}}')
+    with pytest.raises(QuotaError):                                        # an explicit "no credit" code
+        http.raise_for(empty, "openai", "gpt-4.1-mini")
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaTestKey0000000000000000000000000000")
+    settings.set("providers", {"gemini": {"enabled": True}, "openai": {"enabled": True}})
+    settings.set("default_provider", "gemini")
+    r = AIRouter(settings)
+    chain = r.chain("command")
+    r.bench(chain[0], e.value)
+    ordered = r._ordered("command")
+    assert ordered[0].provider == "gemini" and ordered[0] != chain[0]      # Gemini's backup model, not OpenAI
+
+
+def test_the_user_is_told_when_another_provider_steps_in(settings, monkeypatch):
+    from parrot.ai.errors import ModelError
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaTestKey0000000000000000000000000000")
+    settings.set("providers", {"gemini": {"enabled": True}, "openai": {"enabled": True}})
+    settings.set("default_provider", "gemini")
+    r = AIRouter(settings)
+    told = []
+    r.on_fallback = lambda job, wanted, error, used: told.append((job, wanted.provider, used.provider))
+
+    def attempt(job, route, fn, retries=1):
+        if route.provider == "gemini":
+            raise ModelError("Gemini doesn't offer that model.", status=404, provider="gemini", model=route.model)
+
+        class Res:
+            text = "ok"
+        return Res()
+
+    monkeypatch.setattr(r, "_attempt", attempt)
+    monkeypatch.setattr("parrot.ai.model_cache.mark_dead", lambda pid, model: None)
+    assert r.run("command", lambda p, m: None).text == "ok"
+    assert told == [("command", "gemini", "openai")]
+
+
+def test_gemini_thinking_switch_matches_the_model_family():
+    from parrot.ai.gemini import GeminiProvider
+    cfg = GeminiProvider._gen_config
+    assert cfg("gemini-flash-lite-latest", 100, 0.1)["thinkingConfig"] == {"thinkingLevel": "minimal"}
+    assert cfg("gemini-flash-latest", 100, 0.1)["thinkingConfig"] == {"thinkingLevel": "low"}
+    assert cfg("gemini-2.5-flash", 100, 0.1)["thinkingConfig"] == {"thinkingBudget": 0}
+    assert "thinkingConfig" not in cfg("gemini-3.5-transcribe", 100, 0.1)
+
+
+def test_a_stuck_voice_is_given_up_on_quickly_for_short_text():
+    from parrot.ai.router import speak_timeout
+    assert speak_timeout("Paris is the capital of France.") == 8      # was 30 s: the answer waited half a minute
+    assert 15 < speak_timeout("x" * 300) < 20
+    assert speak_timeout("x" * 5000) == 30
+
+
+def test_clean_up_defaults_to_each_providers_fast_model():
+    from parrot.ai.catalog import SPECS
+    assert SPECS["anthropic"].defaults["polish"] == "claude-haiku-4-5"
+    assert SPECS["anthropic"].defaults["command"] == "claude-opus-5-5"     # answers keep the most capable model
+    assert SPECS["gemini"].defaults["polish"] == "gemini-flash-lite-latest"
+
+
+def test_the_stall_backup_stays_on_the_picked_provider(settings):
+    from parrot.ai.router import Route
+    r = AIRouter(settings)
+    routes = r.chain("command")
+    assert routes[0].provider == "openai"
+    assert r._stall_backup(routes) is not None                        # automatic: any next route
+    settings.set("default_provider", "anthropic")
+    r = AIRouter(settings)
+    routes = r.chain("command")
+    backup = r._stall_backup(routes)
+    assert routes[0].provider == "anthropic" and (backup is None or backup.provider == "anthropic")
+    assert r._stall_backup([Route("anthropic", "claude-opus-5-5")]) is None

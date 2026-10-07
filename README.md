@@ -1,0 +1,80 @@
+# Parrot — you talk, it types
+
+Voice dictation and assistant for **Windows and macOS** that works in every app. Press a shortcut (or say
+**"Hey Parrot"**), speak naturally, pause — polished text appears where your cursor is, written in the style of
+the app you're in. Ask questions, edit selected text by voice, fill spreadsheets, tag colleagues, launch apps.
+
+**Bring any AI:** OpenAI, Anthropic Claude, Google Gemini, Groq, xAI Grok, OpenRouter, Mistral, DeepSeek,
+Azure OpenAI, any OpenAI-compatible server, or fully **offline** (Whisper + Ollama / LM Studio).
+
+> Status: 2.0 in active development — see [`docs/STATUS.md`](docs/STATUS.md).
+
+## Highlights
+
+- **Works everywhere** — types into any app with the system's own paste (and Accessibility on macOS), never a
+  keyboard hook. Your clipboard is restored afterwards.
+- **Fast** — phrases are transcribed while you talk; cleanup races the two best models; short phrases skip
+  the AI. Usually 0.5–2 s from pause to text.
+- **Styles per app** — Email, Messaging, Developer, Notes & Docs, AI prompting… matched by app *and* browser
+  tab; all editable. Work apps are kept professional automatically.
+- **Any language in, any language out** — mixed speech (Hinglish, Tenglish…) is kept as spoken.
+- **Assistant** — "Hey Parrot, summarize this", "what does this error mean?" (optionally looking at your
+  window), follow-ups, read-aloud with a natural voice.
+- **Quick actions** — select text, click the parrot: Fix grammar · Shorter · Friendlier · Formal · Bullets ·
+  Translate · Explain · Summarize.
+- **Gets things done** — "open Slack", "search YouTube for…", "email Priya about the launch", "add a meeting
+  tomorrow at 3", Excel/Numbers formulas by voice, real @mentions in Teams and Outlook.
+- **Learns** — personal dictionary, voice snippets, and it learns from the corrections you make.
+- **A living parrot** on your desktop — or, on MacBooks, peeking out of the camera notch.
+- **Private by design** — API keys in the OS keychain; the wake word runs on your computer; the screen is
+  only read when you ask and allow it.
+
+## Install (users)
+
+Download the latest release:
+- **macOS**: `Parrot.dmg` → drag Parrot to Applications. On first run Parrot asks for Microphone and
+  Accessibility (to type for you).
+- **Windows**: `Parrot-Setup.exe` (Windows 10 version 1809 or later, or Windows 11; 64-bit).
+
+The first-run guide helps you pick an AI provider and paste a key (or choose offline).
+
+## Develop
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+python -m parrot                                         # run from source
+pytest                                                   # tests
+ruff check src tests                                     # lint
+python scripts/build.py                                  # build the app for this OS (see packaging/)
+```
+
+Optional offline speech-to-text: `pip install -e ".[local]"`.
+
+## Architecture
+
+```
+src/parrot/
+  app.py              Qt application: windows, tray/menu bar, single instance, wiring
+  core/               controller (sessions, routing) + pure logic: prompts, languages, voice commands,
+                      launcher, quick actions, workplace guard, VAD pipeline, files
+  ai/                 vendor-neutral providers, router (failover, hedging), usage & cost
+  platform/           OS integration behind one interface: windows/ (Win32, UIA, COM) and macos/ (Carbon,
+                      Accessibility, AppleScript)
+  integrations/       spreadsheets (formula planner + safety), @mentions
+  voice/              read-aloud (system or cloud voices), wake word
+  ui/                 design system, desktop parrot, notch island, answer card, quick menu, main window,
+                      onboarding
+```
+
+More: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md).
+
+## Credits
+
+Designed and built with ♥ by Rahman, from the first sketch of the parrot to the last line of code.
+
+## License
+
+Apache License 2.0, © 2026 Rahman. Free to use, change and share, including commercially; see `LICENSE`.
+The "Hey Parrot" wake-word front end uses openWakeWord feature models (Apache-2.0); see
+`src/parrot/assets/wake/NOTICE.txt`. Icon shapes follow the Lucide icon set (ISC); see `NOTICE`.

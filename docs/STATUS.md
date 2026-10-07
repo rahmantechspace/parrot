@@ -1,0 +1,137 @@
+# Parrot 2.0 — Status
+
+_Last updated: 7 Oct 2026_
+
+Parrot 2.0 is a **vendor-neutral, cross-platform** voice dictation app for **Windows and macOS**, with a premium
+Qt UI.
+
+## Where we are
+
+**Phase 5 of 5: hardening and shipping (~88% of the whole build).** The app builds, installs and runs on macOS;
+851 automated tests pass. GitHub Actions (CI and releases) are started by hand.
+
+**Latest (6 Oct):** live on macOS: Excel (direct write), instructions on selected text, screen questions in
+email/chat answered in the question's language, invented-transcript filter, router stall guard. Still never
+done: the Windows installer on a real PC, @mentions in Outlook on Mac (typed as text on 6 Oct), the always-on
+wake word.
+
+**5 Oct:** the core features were driven live on macOS and work: dictation with and
+without AI clean-up, all 16 voice commands, paste last, all eight quick actions, command mode (edit, write,
+answer), "Hey Parrot" phrases, the app / web-search / email launchers, the real shortcut and microphone.
+Still to run live: Excel by voice (macOS asks for Automation consent), @mentions
+in Teams / Outlook (types into a real conversation), always-on "Hey Parrot" listening. Next: those three, the
+first Windows run on a real PC, automatic offline speech fallback (parked), signing.
+
+**AI pipeline (5 Oct):** the same rules for every provider, learned only from real requests (no test requests).
+`ai/adapt.py` drops an optional setting a model rejects and remembers it; `http.raise_for` has no
+provider-specific branches; a provider with no built-in recommendations runs from its own model list; a model
+that works is remembered as known-good, a retired one is tried once and never again. Default provider, per-job
+provider and model, and per-provider voices are chosen in Settings.
+
+**Measured and not built:** one Gemini request for recognition plus clean-up saved about 0.6 s on a 9 s clip
+(1.7 s against 2.3 to 3.2 s) but left a spoken self-correction unresolved in 4 of 7 runs, where the two-step
+path resolved it every time. Not shipped: it trades clean-up reliability for speed on one provider.
+
+**Live testing (macOS):** run `dev/Parrot Dev.app` (built by `scripts/make_dev_app.py`; it owns the Microphone and
+Accessibility permissions). Start it with `open --env PARROT_DEBUG=1 "dev/Parrot Dev.app"` to enable self-tests
+sent over the single-instance socket as JSON: `{"cmd":"diag"}` (state into the log), `{"cmd":"hotkey"}` (Parrot
+presses its real shortcut), `{"cmd":"type","text":"..."}` (types into the front app and reads it back),
+`{"cmd":"forage","what":"seeds"|"bug"}`, `{"cmd":"dictate","app":"textedit","text":"...","mode":"dictate"|"command"}`
+(runs a transcript through the real pipeline; refuses unless the named app is in front),
+`{"cmd":"quick","id":"fix","app":"textedit"}`, `{"cmd":"paste_last","app":"textedit"}`, `{"cmd":"read"}` (logs the
+focused field). Never enabled in normal runs. Tests cannot post real key events (`tests/conftest.py`).
+
+| Phase | What | State |
+|---|---|---|
+| 1 | Audit of the previous version (16k lines, 33 modules) | ✅ Done |
+| 2 | Skeleton, config, platform layers (Windows + macOS), port pure logic | ✅ Done |
+| 3 | AI provider layer + controller + new features | ✅ Done |
+| 4 | Premium Qt UI: parrot, notch, bubble, card, menu, main window, onboarding | ✅ Done (running live on macOS) |
+| 5 | Tests, packaging, CI/CD, live verification | 🔄 Tests ✅ · Mac build ✅ · CI ✅ · live dictation + Windows run next |
+
+## How to run / build
+
+```bash
+cd parrot
+.venv/bin/python -m parrot              # run from source
+.venv/bin/python -m pytest              # 765 tests, ~20 s, silent, no network
+.venv/bin/python scripts/build.py       # tests -> dist/Parrot.app + dist/Parrot-2.0.0.dmg (on Windows: installer)
+```
+
+## Checklist
+
+### Foundation
+- [x] Project, git repo (github.com/rahmantechspace/parrot), pyproject with per-OS dependencies
+- [x] Config: OS-standard data folder, atomic store, settings v5, migration from earlier versions (verified by tests)
+- [x] API keys in the OS keychain, entered in onboarding / Settings with provider auto-detection + live test
+- [x] Cross-platform app registry (`apps.py`): Outlook = `outlook.exe` = `com.microsoft.Outlook`
+
+### Windows backend (`platform/windows/`)
+- [x] Shortcuts (RegisterHotKey, no hook), text insertion (SendInput, caret-verified, HTML paste), caret (UIA/MSAA),
+      window capture, @mentions (UIA), Excel (COM), voices (SAPI), mic-in-use, autostart, open apps, window text
+- [ ] First run on a real Windows machine (CI runs the tests; the UI needs a manual check on a PC)
+- [ ] `display_asleep()` + session lock on Windows (base class returns False): register for
+      `GUID_CONSOLE_DISPLAY_STATE` power notifications and `WTS_SESSION_LOCK` via a Qt native event filter,
+      so the parrot doesn't forage on a dark or locked screen (invisible today, so harmless; do it during the
+      first live Windows run, together with checking the bug window and perch nest layer over the taskbar)
+
+### macOS backend (`platform/macos/`): new
+- [x] Shortcuts (Carbon, no hook, no Input Monitoring), Accessibility (selection, caret, titles, Electron), typing
+      (AX direct → pasteboard + ⌘V, full pasteboard restore), capture, @mentions (AX, beta), Excel (AppleScript),
+      voices (`say`), permissions with deep links, notch geometry, floating windows on all Spaces, open apps
+- [x] Thread safety: AppKit (NSWorkspace / NSPasteboard / NSScreen) only on the main thread (found by tests)
+- [x] First live run: main window, onboarding, menu bar, notch island; built `Parrot.app` launches cleanly
+- [x] Live dictation with a real key: shortcut -> speech -> typed text, verified in TextEdit, Chrome and Terminal
+- [x] Keys pressed like a real keyboard (no stuck Cmd after a paste); a space is added after existing text
+
+### AI (`ai/`)
+- [x] OpenAI-compatible (OpenAI, Groq, xAI Grok, OpenRouter, Mistral, DeepSeek, Ollama, LM Studio, Azure, custom),
+      Anthropic (official SDK), Gemini (incl. speech-to-text), offline Whisper (optional)
+- [x] Router: per-job chains, benching failing models, offline fallback, hedged clean-up; usage & budget
+- [x] Router: an overloaded model (502/503/504/529) is not retried, the next route answers; commands and screen
+      questions have a stall guard (8 s without an answer: the next route is asked too, first good answer wins,
+      the slow one rests 2 min; same provider when the user picked one)
+- [x] 6 Oct live fixes: Excel writes go through Excel itself (AppleScript / COM; pasting over the selection
+      wiped a sheet when the selection moved while the model worked); an instruction about selected text
+      ("can you create action items here?", "make it formal") is a command without the wake phrase
+- [x] Usage page: tokens in/out, requests, share and cost per provider (most used on top) and per model;
+      `usage.register_prices` lets a provider supply live prices ahead of the built-in table
+- [x] Extensions: a `parrot_ext` package on the path registers extra providers (`catalog.add_spec`, any new
+      `kind` with its own builder); `PARROT_EXT_SRC` bundles it in builds. A company-specific provider can live in its own
+      private repo; nothing vendor-specific here. `config.HOMEPAGE` / `config.UPDATE_FEED` are the
+      only places this repo's address appears in code; a company build points them elsewhere or off
+- [ ] Offline speech: one-click model download + bundle faster-whisper in builds
+
+### Core
+- [x] Controller: sessions, routing, polish, workplace guard, mentions, sheets, answers, screen, offline recovery
+- [x] New: quick actions, voice launcher (apps/sites/search/email/calendar), context-aware replies, auto-learn,
+      file transcription
+- [x] No em/en dashes in Parrot's text: prompts + output clean-up; none in the UI copy (enforced by a test)
+
+### UI (`ui/`)
+- [x] Design system (light/dark), icon set, components
+- [x] **New vector parrot** (eyes follow you, beak talks, wingbeats, sleeps, ^_^), "Classic" option kept
+- [x] Desktop parrot, status bubble, quick menu, answer card, notch island (verified live inside the notch)
+- [x] Main window (11 pages), onboarding (6 steps), tray / menu bar, single instance
+- [x] Realistic parrot art (11 poses incl. pecking), app icon from it
+- [x] The parrot's life: notch nest (lands on a nest that slides in), notch peeks with preening, seed eating and
+      bug hunts when you're away, perch nest on Windows / notch-less Macs; every one has a switch in Settings
+
+### Ship
+- [x] 851 tests (logic, controller on fakes, UI offscreen in light + dark)
+- [x] PyInstaller builds: `Parrot.app` (147 MB) + `.dmg` (74 MB) verified locally; Windows installer (Inno Setup)
+- [x] GitHub Actions: CI on macOS + Windows and release builds, both started by hand only (no automatic runs)
+- [ ] Code signing / notarization (needs Apple Developer ID and a Windows certificate; hooks are ready)
+- [x] Until then: a local "Parrot Developer" certificate (`scripts/macos_signing_cert.sh`) gives builds one stable
+      identity, so macOS keeps Accessibility / Screen Recording / Microphone across rebuilds (ad-hoc signing lost
+      them on every build: toggles showed on, app said denied)
+
+## Known risks / open items
+- macOS @mentions depend on how Teams/Outlook expose their people picker to Accessibility: **beta** until tested.
+- Without signing, macOS Gatekeeper and Windows SmartScreen warn on first launch.
+- Windows has never been run on a real PC, and CI is manual-only: the Windows backend is untested code.
+- Fixed 5 Oct but not yet seen live: the email draft opening on top when Mail was closed; the Privacy page
+  noticing Screen Recording without a restart; Claude clean-up on `claude-haiku-4-5` (no Anthropic key here).
+- Undecided: the single-request recognition + clean-up as an off-by-default switch, or dropped (recommended).
+- macOS asks for permissions per app: when running from source, permissions go to Terminal; the built app asks
+  for itself.

@@ -1,0 +1,17 @@
+# Changelog
+
+## 2.0.0 (in development)
+
+Parrot rebuilt as a vendor-neutral, cross-platform app.
+
+- **Windows and macOS** from one codebase (Qt). On MacBooks the parrot can live in the camera notch.
+- **Any AI provider:** OpenAI, Anthropic Claude, Google Gemini, Groq, xAI Grok, OpenRouter, Mistral, DeepSeek,
+  Azure OpenAI, Ollama, LM Studio, any OpenAI-compatible server, and offline Whisper. Keys live in the OS keychain.
+  Automatic failover between providers and models.
+- **New parrot:** a fully animated vector character (eyes follow you, beak talks, real wingbeats). The original
+  illustrated parrot stays available as "Classic".
+- **New:** one-click quick actions on selected text, voice launcher (apps, sites, searches, emails, calendar
+  events), context-aware replies, learning from your corrections, transcription of dropped audio/video files.
+- Redesigned main window and first-run guide; light and dark mode; email sign-off is a setting.
+- Also: streaming dictation, per-app writing styles, workplace tone guard, spreadsheets by voice,
+  @mentions in Teams and Outlook, "Hey Parrot", read-aloud, voice commands, 13 tuned languages.

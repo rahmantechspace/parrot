@@ -1,0 +1,11 @@
+Parrot bundles or follows the following third-party work.
+
+Lucide icons (https://lucide.dev)
+  The shapes of Parrot's icons (src/parrot/ui/icons.py) follow the Lucide icon set.
+  ISC License. Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT).
+  All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+  https://github.com/lucide-icons/lucide/blob/main/LICENSE
+
+openWakeWord (https://github.com/dscripka/openWakeWord)
+  The "Hey Parrot" wake-word front end uses openWakeWord feature models (Apache-2.0).
+  See src/parrot/assets/wake/NOTICE.txt.

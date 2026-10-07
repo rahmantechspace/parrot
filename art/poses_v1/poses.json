@@ -1,0 +1,258 @@
+{
+ "canvas": 512,
+ "feet": [
+  256.0,
+  463.36
+ ],
+ "poses": {
+  "side": {
+   "file": "side.png",
+   "kind": "perched",
+   "base": "side",
+   "head": [
+    290.9,
+    127.0,
+    54.4
+   ],
+   "neck": [
+    273.5,
+    198.8
+   ],
+   "eye": [
+    285.3,
+    109.4,
+    10.0
+   ],
+   "eyes": [
+    [
+     285.3,
+     109.4,
+     10.0
+    ]
+   ]
+  },
+  "side_talk": {
+   "file": "side_talk.png",
+   "kind": "perched",
+   "base": "side",
+   "head": [
+    290.9,
+    127.0,
+    54.4
+   ],
+   "neck": [
+    273.5,
+    198.8
+   ],
+   "eye": [
+    285.3,
+    109.4,
+    10.0
+   ],
+   "eyes": [
+    [
+     285.3,
+     109.4,
+     10.0
+    ]
+   ]
+  },
+  "side_blink": {
+   "file": "side_blink.png",
+   "kind": "perched",
+   "base": "side",
+   "head": [
+    290.9,
+    127.0,
+    54.4
+   ],
+   "neck": [
+    273.5,
+    198.8
+   ],
+   "closed": true
+  },
+  "toward": {
+   "file": "toward.png",
+   "kind": "perched",
+   "base": "toward",
+   "head": [
+    268.4,
+    128.5,
+    57.2
+   ],
+   "neck": [
+    274.5,
+    202.1
+   ],
+   "eye": [
+    279.2,
+    105.1,
+    9.2
+   ],
+   "eyes": [
+    [
+     279.2,
+     105.1,
+     9.2
+    ],
+    [
+     220.6,
+     151.4,
+     7.8
+    ]
+   ]
+  },
+  "toward_talk": {
+   "file": "toward_talk.png",
+   "kind": "perched",
+   "base": "toward",
+   "head": [
+    268.4,
+    128.5,
+    57.2
+   ],
+   "neck": [
+    274.5,
+    202.1
+   ],
+   "eye": [
+    279.2,
+    105.1,
+    9.2
+   ],
+   "eyes": [
+    [
+     279.2,
+     105.1,
+     9.2
+    ],
+    [
+     220.6,
+     151.4,
+     7.8
+    ]
+   ]
+  },
+  "toward_blink": {
+   "file": "toward_blink.png",
+   "kind": "perched",
+   "base": "toward",
+   "head": [
+    268.4,
+    128.5,
+    57.2
+   ],
+   "neck": [
+    274.5,
+    202.1
+   ],
+   "closed": true
+  },
+  "preen": {
+   "file": "preen.png",
+   "kind": "perched",
+   "base": "preen",
+   "head": [
+    248.9,
+    128.4,
+    55.5
+   ],
+   "neck": [
+    257.5,
+    196.7
+   ],
+   "eye": [
+    238.1,
+    128.5,
+    9.4
+   ],
+   "eyes": [
+    [
+     238.1,
+     128.5,
+     9.4
+    ]
+   ]
+  },
+  "look_back": {
+   "file": "look_back.png",
+   "kind": "perched",
+   "base": "look_back",
+   "head": [
+    243.3,
+    126.7,
+    55.0
+   ],
+   "neck": [
+    246.6,
+    196.6
+   ],
+   "eye": [
+    247.1,
+    112.3,
+    10.0
+   ],
+   "eyes": [
+    [
+     247.1,
+     112.3,
+     10.0
+    ]
+   ]
+  },
+  "look_back_blink": {
+   "file": "look_back_blink.png",
+   "kind": "perched",
+   "base": "look_back",
+   "head": [
+    243.3,
+    126.7,
+    55.0
+   ],
+   "neck": [
+    246.6,
+    196.6
+   ],
+   "closed": true
+  },
+  "happy": {
+   "file": "happy.png",
+   "kind": "perched",
+   "base": "happy",
+   "head": [
+    265.4,
+    127.6,
+    58.0
+   ],
+   "neck": [
+    265.4,
+    200.7
+   ],
+   "eye": [
+    251.0,
+    120.8,
+    9.9
+   ],
+   "eyes": [
+    [
+     251.0,
+     120.8,
+     9.9
+    ]
+   ]
+  },
+  "fly_up": {
+   "file": "fly_up.png",
+   "kind": "fly"
+  },
+  "fly_mid": {
+   "file": "fly_mid.png",
+   "kind": "fly"
+  },
+  "fly_down": {
+   "file": "fly_down.png",
+   "kind": "fly"
+  }
+ }
+}
