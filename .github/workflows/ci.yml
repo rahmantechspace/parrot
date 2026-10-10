@@ -1,9 +1,12 @@
 name: CI
 
-# Runs only when started by hand (Actions > CI > Run workflow): the account has no Actions budget, so automatic
-# runs on every push just fail. The suite is run on the development Mac before every commit; run this when
-# Windows needs checking.
+# Runs on every push and pull request (a public repository has free Actions minutes), and by hand from
+# Actions > CI > Run workflow. The suite also runs on the development Mac before every commit; Windows is the
+# platform that can only be checked here.
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 concurrency:
@@ -11,7 +14,6 @@ concurrency:
   cancel-in-progress: true          # a newer push replaces the run still going
 
 jobs:
-  # Windows runs on every push: it is the platform that can't be tested on the development Mac.
   windows:
     name: Tests (Windows)
     runs-on: windows-latest
@@ -32,8 +34,6 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q -p no:cacheprovider
 
-  # macOS minutes cost ten times as much on a private repository, and the suite already runs on the Mac
-  # before every commit: run it here only on request (Actions > CI > Run workflow) and for releases.
   macos:
     name: Tests (macOS)
     runs-on: macos-14
