@@ -26,24 +26,32 @@ def _file() -> Path:
     return data_dir() / "models.json"
 
 
-_memo: tuple = (None, None, {})                 # (path, mtime, data): the router asks on every request
+_memo: tuple = (None, None, {})                 # (path, (mtime, size), data): the router asks on every request
+
+
+def _stamp(f: Path):
+    st = f.stat()
+    return (st.st_mtime_ns, st.st_size)
 
 
 def _read() -> dict:
+    """The cache file, memoised. Every write in this process goes through `_write`, which refreshes the memo
+    itself: file times alone can't be trusted (Windows advances them in ~15 ms ticks, so two writes in a row
+    can carry the same time)."""
     global _memo
     f = _file()
     try:
-        mtime = f.stat().st_mtime_ns
+        stamp = _stamp(f)
     except OSError:
         return {}
-    if _memo[0] == f and _memo[1] == mtime:
+    if _memo[0] == f and _memo[1] == stamp:
         return _memo[2]
     try:
         d = json.loads(f.read_text(encoding="utf-8"))
         d = d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         d = {}
-    _memo = (f, mtime, d)
+    _memo = (f, stamp, d)
     return d
 
 
@@ -53,12 +61,7 @@ def save(pid: str, models: list[ModelInfo]) -> None:
     with _lock:
         d = _read()
         d[pid] = {"at": time.time(), "models": [{"id": m.id, "name": m.name, "jobs": sorted(m.jobs)} for m in models]}
-        try:
-            tmp = _file().with_suffix(".tmp")
-            tmp.write_text(json.dumps(d), encoding="utf-8")
-            tmp.replace(_file())
-        except OSError as e:
-            log.warning("could not save the model list: %s", e)
+        _write(d)
 
 
 def get(pid: str) -> list[ModelInfo]:
@@ -83,21 +86,22 @@ def forget(pid: str) -> None:
         for section in ("_dead", "_health", "_quirks"):
             if isinstance(d.get(section), dict):
                 d[section].pop(pid, None)
-        if d.pop(pid, None) is not None or True:
-            try:
-                _file().write_text(json.dumps(d), encoding="utf-8")
-            except OSError:
-                pass
+        d.pop(pid, None)
+        _write(d)
 
 
 DEAD_FOR_S = 30 * 24 * 3600
 
 
 def _write(d: dict) -> None:
+    """Save atomically and refresh the memo with what was just written (see `_read`)."""
+    global _memo
+    f = _file()
     try:
-        tmp = _file().with_suffix(".tmp")
+        tmp = f.with_suffix(".tmp")
         tmp.write_text(json.dumps(d), encoding="utf-8")
-        tmp.replace(_file())
+        tmp.replace(f)
+        _memo = (f, _stamp(f), d)
     except OSError as e:
         log.warning("could not save the model list: %s", e)
 
