@@ -95,5 +95,5 @@ def test_a_company_build_can_switch_the_update_feed_and_homepage_off(monkeypatch
     from parrot.app import ParrotApp
     got = []
     fake_app = types.SimpleNamespace(settings=types.SimpleNamespace(get=lambda k, d=None: None))
-    ParrotApp.check_updates(fake_app, manual=True, on_result=lambda ok, msg: got.append((ok, msg)))
-    assert got and got[0][0] and "handed out" in got[0][1]
+    ParrotApp.check_updates(fake_app, manual=True, on_result=lambda ok, msg, url: got.append((ok, msg, url)))
+    assert got and got[0][0] and "handed out" in got[0][1] and got[0][2] == ""

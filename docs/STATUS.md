@@ -1,6 +1,6 @@
 # Parrot 2.0 — Status
 
-_Last updated: 7 Oct 2026_
+_Last updated: 30 Oct 2026_
 
 Parrot 2.0 is a **vendor-neutral, cross-platform** voice dictation app for **Windows and macOS**, with a premium
 Qt UI.
@@ -100,6 +100,10 @@ cd parrot
       `kind` with its own builder); `PARROT_EXT_SRC` bundles it in builds. A company-specific provider can live in its own
       private repo; nothing vendor-specific here. `config.HOMEPAGE` / `config.UPDATE_FEED` are the
       only places this repo's address appears in code; a company build points them elsewhere or off
+- [x] Updates: `core/support.py` reads the GitHub release feed at start and daily; tray notification and About's
+      Download button open the release page; "Report a problem" opens a pre-filled issue (home folder and keys
+      scrubbed from the log tail). Both need the repo public: a private repo's feed answers 404, which the app
+      treats as "nothing to report". No in-app installer yet.
 - [ ] Offline speech: one-click model download + bundle faster-whisper in builds
 
 ### Core

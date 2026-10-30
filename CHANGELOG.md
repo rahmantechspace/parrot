@@ -15,3 +15,7 @@ Parrot rebuilt as a vendor-neutral, cross-platform app.
 - Redesigned main window and first-run guide; light and dark mode; email sign-off is a setting.
 - Also: streaming dictation, per-app writing styles, workplace tone guard, spreadsheets by voice,
   @mentions in Teams and Outlook, "Hey Parrot", read-aloud, voice commands, 13 tuned languages.
+- **Updates and help:** Parrot checks for a new version at start and once a day; the notification and the About
+  page's Download button open the download page. "Report a problem" (About) opens a GitHub issue pre-filled with
+  the version, the system and the end of the log, with your home folder and any keys scrubbed; nothing is sent
+  unless you press Submit in the browser.

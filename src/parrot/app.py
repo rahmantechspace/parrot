@@ -19,6 +19,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from . import APP_NAME, __version__, config, qtutil
 from . import platform as _platform
+from .core import support
 from .ui import theme
 from .ui.floating import native_windows
 
@@ -115,6 +116,9 @@ class ParrotApp(QObject):
         self.parrot = None
         self.notch = None
         self.menu = None
+        self.latest_release: tuple[str, str] | None = None   # (version, download page) once a newer one is known
+        self._update_told = ""
+        self._notify_url: str | None = None
         self.card = None
         self.window = None
         self.onboarding = None
@@ -149,8 +153,7 @@ class ParrotApp(QObject):
                          "allowed" if self.platform.permissions().get("screen") == "granted" else "NOT allowed",
                          self._permission_app_name())
         QTimer.singleShot(8000, self._daily_summary)
-        if self.settings.get("check_updates", True):
-            QTimer.singleShot(15000, lambda: self.check_updates(manual=False))
+        self._schedule_update_checks()
         self._first_hotkey_hint = True
 
     @staticmethod
@@ -312,6 +315,7 @@ class ParrotApp(QObject):
 
     @Slot(str, str)
     def _on_notify(self, title, message):
+        self._notify_url = None
         if self.tray is not None and QSystemTrayIcon.supportsMessages():
             self.tray.showMessage(title, message, QIcon(str(config.resource_path("app_icon.png"))), 6000)
 
@@ -657,6 +661,7 @@ class ParrotApp(QObject):
         self.tray_menu = QMenu()
         self.tray.setContextMenu(self.tray_menu)
         self.tray.activated.connect(self._tray_activated)
+        self.tray.messageClicked.connect(self._tray_message_clicked)
         self._refresh_tray()
         self.tray.show()
 
@@ -703,31 +708,54 @@ class ParrotApp(QObject):
             self.open_main()
 
     # ------------------------------------------------------------------ updates
+    UPDATE_EVERY_MS = 24 * 60 * 60 * 1000            # re-check once a day while Parrot keeps running
+
     def check_updates(self, manual: bool = False, on_result=None):
+        """Ask the release feed in the background; on_result(ok, message, download_url) on the main thread.
+        An automatic check tells the user once per new version (tray notification; clicking it opens the
+        download page); the About page shows a Download button as long as a newer version is known."""
         url = self.settings.get("update_url") or config.UPDATE_FEED
         if not url:                                  # a company build: updates come from whoever hands Parrot out
             if on_result:
-                on_result(True, f"Version {__version__}. Updates are handed out by whoever gave you Parrot.")
+                on_result(True, f"Version {__version__}. Updates are handed out by whoever gave you Parrot.", "")
             return
 
         def work():
-            ok, msg = True, f"You're on the latest version ({__version__})."
-            try:
-                import requests
-                r = requests.get(url, timeout=8, headers={"Accept": "application/vnd.github+json"})
-                if r.status_code == 200:
-                    tag = str(r.json().get("tag_name", "")).lstrip("v")
-                    if tag and _newer(tag, __version__):
-                        msg = f"Parrot {tag} is available."
-                        if not manual:
-                            self.bridge.notify("Parrot update available", f"Version {tag} is ready to download.")
-                elif manual:
-                    ok, msg = False, "Couldn't check for updates right now."
-            except Exception:
-                ok, msg = False, "Couldn't check for updates (offline?)."
-            if on_result:
-                qtutil.call_on_main(lambda: on_result(ok, msg))
+            res = support.fetch_release(url, __version__, config.HOMEPAGE)
+            if not manual and not res.ok:
+                return                               # a quiet failure in the background is nobody's business
+
+            def done():
+                if res.url:
+                    self.latest_release = (res.tag, res.url)
+                    if not manual and res.tag != self._update_told:
+                        self._update_told = res.tag
+                        self._notify_update(res.tag, res.url)
+                if on_result:
+                    on_result(res.ok, res.message, res.url)
+            qtutil.call_on_main(done)
         threading.Thread(target=work, daemon=True, name="updates").start()
+
+    def _schedule_update_checks(self):
+        if not self.settings.get("check_updates", True):
+            return
+        QTimer.singleShot(15000, lambda: self.check_updates(manual=False))
+        self._update_timer = QTimer(self)
+        self._update_timer.setInterval(self.UPDATE_EVERY_MS)
+        self._update_timer.timeout.connect(
+            lambda: self.settings.get("check_updates", True) and self.check_updates(manual=False))
+        self._update_timer.start()
+
+    def _notify_update(self, tag: str, url: str):
+        self._notify_url = url
+        if self.tray is not None and QSystemTrayIcon.supportsMessages():
+            self.tray.showMessage("Parrot update available", f"Version {tag} is ready. Click to download.",
+                                  QIcon(str(config.resource_path("app_icon.png"))), 10000)
+
+    def _tray_message_clicked(self):
+        url, self._notify_url = self._notify_url, None
+        if url:
+            self.platform.open_url(url)
 
     # ------------------------------------------------------------------ lifecycle
     def quit(self):
@@ -738,12 +766,6 @@ class ParrotApp(QObject):
         if self.tray is not None:
             self.tray.hide()
         self.qapp.quit()
-
-
-def _newer(a: str, b: str) -> bool:
-    def parts(v):
-        return [int(x) if x.isdigit() else 0 for x in v.split(".")[:3]]
-    return parts(a) > parts(b)
 
 
 # =========================================================================== single instance

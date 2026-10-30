@@ -70,6 +70,8 @@ _ICONS = {
     "file-audio": '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v5h5"/><path d="M10 17v-5l4 1.5"/><circle cx="8.5" cy="17" r="1.5"/>',
     "dot": '<circle cx="12" cy="12" r="4" fill="currentColor"/>',
     "thumb-up": '<path d="M7 10v12"/><path d="M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 8a2 2 0 0 1-1.9 1.4H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9Z"/>',
+    "download": '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+    "bug": '<path d="m8 2 1.9 1.9"/><path d="m14.1 3.9 1.9-1.9"/><path d="M9 7.1V6a3 3 0 1 1 6 0v1.1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v3c0 3.3-2.7 6-6 6Z"/><path d="M12 20v-9"/><path d="M6.5 12H3"/><path d="M21 12h-3.5"/><path d="M6.5 17 4 18.5"/><path d="m17.5 17 2.5 1.5"/><path d="M6.5 8.5 4 7"/><path d="m17.5 8.5 2.5-1.5"/>',
     "send": '<path d="M14.5 21.7a.5.5 0 0 0 .9 0L22 2.6a.5.5 0 0 0-.6-.6L2.3 8.5a.5.5 0 0 0 0 .9l8 3.2a2 2 0 0 1 1.1 1.1Z"/><path d="m21.9 2.1-10.9 10.9"/>',
     "calendar": '<rect width="18" height="18" x="3" y="4" rx="2.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
     "feather": '<path d="M12.7 20.7 4 22l1.3-8.7L16 2.6a3.5 3.5 0 0 1 5 5Z"/><path d="M16 8 2 22"/><path d="M17.5 15H9"/>',

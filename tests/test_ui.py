@@ -773,3 +773,55 @@ def test_quick_menu_keeps_everything_the_first_version_had(qapp, ctrl):
     m._toggle("wake_word", True)
     assert ctrl.settings.get("wake_word") is True
     m.close_menu()
+
+
+def test_about_page_download_and_report_buttons(qapp, ctrl, mode, monkeypatch, tmp_path):
+    """Check for updates shows a Download button when something newer exists; Report a problem opens a pre-filled
+    issue with the version and the (scrubbed) end of the log, through the user's browser."""
+    from parrot import config
+    from parrot.core import support
+    from parrot.ui.pages.about import AboutPage
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    (logs / "parrot.log").write_text("INFO started\nERROR mic failed sk-ant-api03-abcdefghijklmnop\n", encoding="utf-8")
+    monkeypatch.setattr(config, "log_dir", lambda: logs)
+    monkeypatch.setattr(config, "HOMEPAGE", "https://github.com/o/parrot")
+    app = _App(ctrl)
+    app.check_updates = lambda manual, on_result: on_result(True, "Parrot 9.9.9 is available.",
+                                                            "https://github.com/o/parrot/releases/tag/v9.9.9")
+    page = AboutPage(app)
+    page.resize(700, 500)
+    assert not page.download.isVisibleTo(page)
+    page._check()
+    assert page.download.isVisibleTo(page) and page.download.text() == "Download Parrot 9.9.9"
+    page._download()
+    assert ctrl.platform.opened[-1].endswith("/tag/v9.9.9")
+    page._result(False, "Couldn't check for updates right now.")
+    assert page.download.isVisibleTo(page)                       # a failed re-check keeps the known download
+    page._result(True, "You're on the latest version (9.9.9).", "")
+    assert not page.download.isVisibleTo(page)
+    page._check()
+    page._report()
+    issue = ctrl.platform.opened[-1]
+    assert issue.startswith("https://github.com/o/parrot/issues/new?") and len(issue) <= support.MAX_URL
+    from urllib.parse import parse_qs, urlsplit
+    body = parse_qs(urlsplit(issue).query)["body"][0]
+    assert "ERROR mic failed" in body and "abcdefghijklmnop" not in body and __import__("parrot").__version__ in body
+    _paint(page)
+
+
+def test_about_page_shows_a_known_update_on_open(qapp, ctrl, mode):
+    from parrot.ui.pages.about import AboutPage
+    app = _App(ctrl)
+    app.latest_release = ("9.9.9", "https://example.org/dl")
+    page = AboutPage(app)
+    assert page.download.isVisibleTo(page) and "9.9.9" in page.download.text()
+
+
+def test_about_page_in_a_company_build_has_no_report_button(qapp, ctrl, mode, monkeypatch):
+    from parrot import config
+    from parrot.ui.pages.about import AboutPage
+    from parrot.ui.widgets import Button
+    monkeypatch.setattr(config, "HOMEPAGE", "")
+    page = AboutPage(_App(ctrl))
+    assert "Report a problem" not in [b.text() for b in page.findChildren(Button)]
