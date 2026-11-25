@@ -58,6 +58,7 @@ src/parrot/
   app.py                 the Qt application: starts everything, tray / menu bar, single instance
   config.py  secrets.py  settings and data files; API keys in the OS keychain
   logs.py                the log file: one format, a logger per module, your words kept out
+  history.py             what Parrot typed and answered: a small database, old entries auto-deleted
 
   frontend/              everything you see: design system, desktop parrot, notch island, answer card,
                          quick menu, main window and its pages, onboarding
@@ -80,7 +81,8 @@ src/parrot/
 ```
 
 More: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md) ·
-release checklist: [`docs/CHECKLIST.md`](docs/CHECKLIST.md).
+release checklist: [`docs/CHECKLIST.md`](docs/CHECKLIST.md) · finding a fault:
+[`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md).
 
 ## Credits
 

@@ -19,6 +19,8 @@ Parrot rebuilt as a vendor-neutral, cross-platform app.
   answer.
 - **Gemini, OpenAI and Grok first:** the three providers that do speech in, writing and speech out with one key
   lead the provider lists. Grok now also does speech-to-text and read-aloud.
+- **History that stays quick:** history is kept in a small database, and entries older than the time you choose
+  (Privacy → Keep history for; 3 months by default) are deleted automatically. Only text is kept, never audio.
 - **Private logs:** what you say, dictate or select is never written to the log file, only its size.
 - **Updates and help:** Parrot checks for a new version at start and once a day; the notification and the About
   page's Download button open the download page. "Report a problem" (About) opens a GitHub issue pre-filled with

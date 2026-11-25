@@ -38,7 +38,8 @@ controller. The backend never touches a widget; it reports through the `Bridge`.
 |---|---|
 | `app.py` | Qt app, single instance, tray / menu bar, Bridge (controller → UI, thread-safe) |
 | `config.py`, `secrets.py` | Settings and data files (OS data folder), migrations; API keys in the OS keychain |
-| `logs.py` | The log file: one line format, a logger per module, the user's words kept out (`said`) |
+| `logs.py` | The log file: one line format, a logger per module, a session number on every line, the user's words kept out (`said`) |
+| `history.py` | What Parrot typed and answered: a SQLite database, old entries deleted automatically |
 | `apps.py` | Cross-platform app identity: exe names + bundle ids → one key ("outlook"), categories |
 | `frontend/` | Theme, icons, widgets, vector parrot `rig`, desktop `parrot`, `notch`, `bubble`, `quickmenu`, `answercard`, `main_window` + `pages/`, `onboarding`, `provider_panel` |
 | `backend/core/` | `controller.py` (sessions, routing, insertion), prompts (`engine`), languages (`lang`), voice commands (`actions`), `assistant`, `launcher`, `quick`, `workplace`, `rules`, `files`, `richtext`, `support` |
@@ -84,11 +85,13 @@ package on the path.
 `logs.setup()` writes `logs/parrot.log` in the data folder (2 MB, three old files kept):
 
 ```
-2026-11-26 10:15:02.123 INFO    core.controller      [process] dictation done: total=968ms stt=253ms polish=0ms …
+2026-11-26 10:15:02.123 INFO    core.controller          [process] s17 dictation done: total=968ms stt=253ms …
 ```
 
 Modules use `log = logging.getLogger(__name__)`. Anything the user said or selected goes through `logs.said()`,
-which writes its size; `PARROT_DEBUG=1` writes the words and adds DEBUG lines.
+which writes its size; `PARROT_DEBUG=1` writes the words and adds DEBUG lines. Work handed to another thread
+or pool is wrapped in `logs.carry(...)` so its lines keep the session number. How to use the log to find a
+fault: [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md).
 
 ## Threading rules
 

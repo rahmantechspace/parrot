@@ -5,9 +5,24 @@ What has to be true before Parrot is public and people depend on it. Tick a box 
 
 _Last reviewed: 26 Nov 2026 (audit of the whole tree: AI pipeline, voice in and out, logs, structure, release setup)._
 
+## Progress
+
+Newest first. One line per finished piece of work, with its commit; what is still open is in the sections below.
+
+| Date | Done | Commit |
+|---|---|---|
+| 26 Nov | Logs: session number on every line, one `session ended` line per dictation; `TROUBLESHOOTING.md` | `0ef1d1a` |
+| 26 Nov | History in a SQLite database, old entries deleted automatically (Privacy → Keep history for) | `db3f3d3` |
+| 26 Nov | Code moved into `frontend/` and `backend/` (`ai`, `voice/stt`, `voice/tts`, `vision`), imports absolute | `bb4084e` |
+| 26 Nov | Streamed answers, Grok speech, Gemini / OpenAI / Grok first, private logs, this checklist | `0de1c83` |
+
+**Next, in this order:** (1) see streamed answers live on one real question; (2) live transcription sessions
+(section 3), which OpenAI's voices also need by 6 Jan 2027; (3) split `backend/core/controller.py` by job
+(section 7).
+
 ## 1. Before every commit
 
-- [ ] `.venv/bin/python -m pytest` passes (897 tests, about 25 s, no network, nothing typed or spoken for real)
+- [ ] `.venv/bin/python -m pytest` passes (908 tests, about 25 s, no network, nothing typed or spoken for real)
 - [ ] `.venv/bin/ruff check` reports nothing (whole tree: `src`, `tests`, `scripts`)
 - [ ] A behaviour change was also seen live in `dev/Parrot Dev.app` (see `STATUS.md`, "Live testing")
 - [ ] `STATUS.md` and `CHANGELOG.md` say what changed; a new rule of the project goes into `DECISIONS.md`
@@ -82,6 +97,11 @@ when the first one is ready.
 - [x] API keys live in the OS keychain, never in settings or logs
 - [ ] Old log files written before 26 Nov 2026 still contain dictated text. On a machine that ran an earlier
       build, delete `logs/parrot.log*` in Parrot's data folder once.
+- [x] One recording is one session: its number is on every line it causes, on every thread, and it ends with
+      one `session ended: ok` or `session ended: FAILED … why` line
+- [x] `TROUBLESHOOTING.md`: where the log is, how to read it, symptom → log line → file
+- [x] History is text only, in `history.db` on the user's computer; entries older than the chosen time
+      (default 3 months) are deleted automatically; "Clear history" also empties the file itself
 - [ ] Timing lines to rely on when judging speed: `segment N (Xs audio) -> NNNms`, `transcript ready NNNms
       after release`, `answer: first words NNNms after release`, `dictation done: total= stt= polish= via=`
 
@@ -109,6 +129,7 @@ Dates from the providers' own deprecation pages, read on 26 Nov 2026. Re-read th
 - [ ] `backend/core/controller.py` is 1,700 lines and does six jobs (recording sessions, dictation, commands, answers,
       spreadsheets, read-aloud). Split it by job into `backend/core/session.py`, `backend/core/dictation.py`, `backend/core/commands.py`
       and `backend/core/answers.py`, one at a time, each move covered by the existing controller tests.
+- [x] Saving and listing history stay at a few milliseconds with 50,000 entries (tested)
 - [ ] `app.py` (830 lines) mixes the Qt application with the `PARROT_DEBUG` self-test commands: move those to
       `debug.py`
 - [ ] 48 places catch every exception and do nothing. Most guard optional OS calls; each should either log at
