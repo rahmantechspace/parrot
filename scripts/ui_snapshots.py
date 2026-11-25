@@ -19,7 +19,7 @@ from PySide6.QtWidgets import QApplication
 
 app = QApplication(sys.argv[:1])
 from parrot import config  # noqa: E402
-from parrot.ui import theme  # noqa: E402
+from parrot.frontend import theme  # noqa: E402
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 DARK = "--dark" in sys.argv
@@ -70,7 +70,7 @@ def grab(widget, name, bg="#E9ECF1"):
 
 
 def parrot_states():
-    from parrot.ui.parrot import DesktopParrot
+    from parrot.frontend.parrot import DesktopParrot
     a = fake_app()
     w = DesktopParrot(a)
     for _ in range(200):
@@ -94,7 +94,7 @@ def parrot_states():
 
 
 def bubble():
-    from parrot.ui.bubble import Bubble
+    from parrot.frontend.bubble import Bubble
     b = Bubble()
     b.set_anchor(QPoint(0, 100), "right", 30)
     b.show_status("listening", "Listening…", "hey Priya just wanted to say the launch review moved to Thursday at three")
@@ -104,7 +104,7 @@ def bubble():
 
 
 def quickmenu():
-    from parrot.ui.quickmenu import QuickMenu
+    from parrot.frontend.quickmenu import QuickMenu
     a = fake_app()
     a.settings.data["pinned_persona"] = None
     m = QuickMenu(a, QPoint(0, 300), "right")
@@ -113,7 +113,7 @@ def quickmenu():
 
 
 def card():
-    from parrot.ui.answercard import AnswerCard
+    from parrot.frontend.answercard import AnswerCard
     a = fake_app()
     a.status = lambda *x, **k: None
     a.controller.stop_speaking = lambda: None
@@ -128,7 +128,7 @@ def card():
 
 
 def notch():
-    from parrot.ui.notch import NotchIsland
+    from parrot.frontend.notch import NotchIsland
     a = fake_app()
     n = NotchIsland(a)
     n.has_notch = True

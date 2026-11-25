@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 
 from parrot.apps import AppContext
-from parrot.core import controller as core
-from parrot.core import workplace
+from parrot.backend.core import controller as core
+from parrot.backend.core import workplace
 
 OUTLOOK = AppContext(process="olk.exe", title="Inbox - Outlook")
 JIRA = AppContext(process="chrome.exe", title="[PAR-42] Login page fails - Jira")

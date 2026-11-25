@@ -20,7 +20,7 @@ ruff check                                               # must pass
 ```
 
 - Every change comes with tests. The suite never talks to a real AI provider: use the fakes in `tests/fakes.py`.
-- Keep the two platforms in step: anything in `platform/windows/` has a counterpart in `platform/macos/`,
+- Keep the two platforms in step: anything in `backend/platform/windows/` has a counterpart in `backend/platform/macos/`,
   or a clear reason why not.
 - Parrot's own text (prompts, UI copy) uses no em or en dashes. A test enforces it.
 - No new dependencies without discussing them in the issue first.

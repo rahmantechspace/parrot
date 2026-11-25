@@ -1,7 +1,7 @@
 import numpy as np
 from tests.conftest import SR, chunks, silence, tone
 
-from parrot.core.pipeline import Segmenter, VadConfig
+from parrot.backend.voice.stt.pipeline import Segmenter, VadConfig
 
 
 def run(audio, cfg=None, flush=True):

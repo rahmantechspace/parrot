@@ -18,4 +18,5 @@
 | 26 Nov 2026 | **Gemini, OpenAI and Grok are offered first** | Each covers speech in, writing, screen questions and speech out with one key, and each has a live (socket) voice API to grow into |
 | 26 Nov 2026 | **The log never holds the user's words** (sizes only; `PARROT_DEBUG=1` to see them) | The log is attached to public problem reports |
 | 26 Nov 2026 | **No test requests, also when verifying new provider code**: built from the documentation, covered by tests, ticked in `CHECKLIST.md` only once seen on a real request | The user pays for every request |
+| 26 Nov 2026 | **`frontend/` and `backend/`** at the top of the package; file names unchanged; imports absolute | Anyone opening the repo sees the two halves at once, and where speech-to-text, read-aloud, screen questions and the model lists live |
 | 6 Oct 2026 | **Extension hook, not a fork**, for company builds: `parrot_ext.register(add_spec)` + `PARROT_EXT_SRC` in the PyInstaller spec | A company-specific provider and its build can live in a separate private repo; this repo stays vendor-neutral and gets every fix once |

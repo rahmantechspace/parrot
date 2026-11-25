@@ -3,9 +3,9 @@
 import pytest
 
 from parrot.apps import AppContext
-from parrot.core import actions
-from parrot.core.actions import Action, parse_action, perform  # noqa: F401
-from parrot.platform.base import KEY_ACTIONS
+from parrot.backend.core import actions
+from parrot.backend.core.actions import Action, parse_action, perform  # noqa: F401
+from parrot.backend.platform.base import KEY_ACTIONS
 
 
 class FakeSender:

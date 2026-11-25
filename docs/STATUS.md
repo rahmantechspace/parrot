@@ -16,7 +16,7 @@ logs and release setup.
 - **Answers are streamed.** The card shows the first words while the rest is written (OpenAI-style servers,
   Gemini and Claude); failover still works mid-request and the card only ever shows one coherent answer.
 - **Gemini, OpenAI and Grok come first** everywhere a provider is chosen: each does speech in, writing, screen
-  questions and speech out with one key. Grok gained speech-to-text and voices (`ai/xai.py`).
+  questions and speech out with one key. Grok gained speech-to-text and voices (`backend/ai/providers/xai.py`).
 - **OpenAI defaults moved** to `gpt-transcribe`, `gpt-6-luna` and `gpt-5.6-terra`: the previous defaults are
   switched off between 11 Dec 2026 and 26 Feb 2027. OpenAI reasoning models are asked to think briefly.
 - **Logs:** new `logs.py`; every line names its module; what the user says is logged as a size, never as text
@@ -38,7 +38,7 @@ in Teams / Outlook (types into a real conversation), always-on "Hey Parrot" list
 first Windows run on a real PC, automatic offline speech fallback (parked), signing.
 
 **AI pipeline (5 Oct):** the same rules for every provider, learned only from real requests (no test requests).
-`ai/adapt.py` drops an optional setting a model rejects and remembers it; `http.raise_for` has no
+`backend/ai/models/adapt.py` drops an optional setting a model rejects and remembers it; `http.raise_for` has no
 provider-specific branches; a provider with no built-in recommendations runs from its own model list; a model
 that works is remembered as known-good, a retired one is tried once and never again. Default provider, per-job
 provider and model, and per-provider voices are chosen in Settings.
@@ -81,7 +81,7 @@ cd parrot
 - [x] API keys in the OS keychain, entered in onboarding / Settings with provider auto-detection + live test
 - [x] Cross-platform app registry (`apps.py`): Outlook = `outlook.exe` = `com.microsoft.Outlook`
 
-### Windows backend (`platform/windows/`)
+### Windows backend (`backend/platform/windows/`)
 - [x] Shortcuts (RegisterHotKey, no hook), text insertion (SendInput, caret-verified, HTML paste), caret (UIA/MSAA),
       window capture, @mentions (UIA), Excel (COM), voices (SAPI), mic-in-use, autostart, open apps, window text
 - [ ] First run on a real Windows machine (CI runs the tests; the UI needs a manual check on a PC)
@@ -90,7 +90,7 @@ cd parrot
       so the parrot doesn't forage on a dark or locked screen (invisible today, so harmless; do it during the
       first live Windows run, together with checking the bug window and perch nest layer over the taskbar)
 
-### macOS backend (`platform/macos/`): new
+### macOS backend (`backend/platform/macos/`): new
 - [x] Shortcuts (Carbon, no hook, no Input Monitoring), Accessibility (selection, caret, titles, Electron), typing
       (AX direct → pasteboard + ⌘V, full pasteboard restore), capture, @mentions (AX, beta), Excel (AppleScript),
       voices (`say`), permissions with deep links, notch geometry, floating windows on all Spaces, open apps
@@ -99,7 +99,7 @@ cd parrot
 - [x] Live dictation with a real key: shortcut -> speech -> typed text, verified in TextEdit, Chrome and Terminal
 - [x] Keys pressed like a real keyboard (no stuck Cmd after a paste); a space is added after existing text
 
-### AI (`ai/`)
+### AI (`backend/ai/`)
 - [x] OpenAI-compatible (OpenAI, Groq, xAI Grok, OpenRouter, Mistral, DeepSeek, Ollama, LM Studio, Azure, custom),
       Anthropic (official SDK), Gemini (incl. speech-to-text), offline Whisper (optional)
 - [x] Router: per-job chains, benching failing models, offline fallback, hedged clean-up; usage & budget
@@ -115,7 +115,7 @@ cd parrot
       `kind` with its own builder); `PARROT_EXT_SRC` bundles it in builds. A company-specific provider can live in its own
       private repo; nothing vendor-specific here. `config.HOMEPAGE` / `config.UPDATE_FEED` are the
       only places this repo's address appears in code; a company build points them elsewhere or off
-- [x] Updates: `core/support.py` reads the GitHub release feed at start and daily; tray notification and About's
+- [x] Updates: `backend/core/support.py` reads the GitHub release feed at start and daily; tray notification and About's
       Download button open the release page; "Report a problem" opens a pre-filled issue (home folder and keys
       scrubbed from the log tail). Both need the repo public: a private repo's feed answers 404, which the app
       treats as "nothing to report". No in-app installer yet.
@@ -127,7 +127,7 @@ cd parrot
       file transcription
 - [x] No em/en dashes in Parrot's text: prompts + output clean-up; none in the UI copy (enforced by a test)
 
-### UI (`ui/`)
+### UI (`frontend/`)
 - [x] Design system (light/dark), icon set, components
 - [x] **New vector parrot** (eyes follow you, beak talks, wingbeats, sleeps, ^_^), "Classic" option kept
 - [x] Desktop parrot, status bubble, quick menu, answer card, notch island (verified live inside the notch)

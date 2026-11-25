@@ -15,8 +15,8 @@ from PySide6.QtWidgets import QApplication
 app = QApplication(sys.argv[:1])
 from parrot import config, qtutil  # noqa: E402
 from parrot.app import Bridge  # noqa: E402
-from parrot.platform.base import NullPlatform  # noqa: E402
-from parrot.ui import theme  # noqa: E402
+from parrot.backend.platform.base import NullPlatform  # noqa: E402
+from parrot.frontend import theme  # noqa: E402
 
 OUT = sys.argv[1]
 DARK = "--dark" in sys.argv
@@ -27,7 +27,7 @@ theme.apply_palette(app)
 
 class FakeApp:
     def __init__(self):
-        from parrot.core.controller import Controller
+        from parrot.backend.core.controller import Controller
         self.paths = config.Paths()
         self.settings, self.personas, self.memory, self.history = config.load_all(self.paths)
         self.bridge = Bridge()
@@ -58,7 +58,7 @@ def grab(w, name):
 fa = FakeApp()
 which = [a for a in sys.argv[2:] if not a.startswith("--")]
 if not which or "main" in which:
-    from parrot.ui.main_window import MainWindow
+    from parrot.frontend.main_window import MainWindow
     win = MainWindow(fa)
     win.resize(980, 700)
     for key in ("apps", "home", "providers", "general", "voice", "shortcuts", "privacy", "styles", "dictionary", "history",
@@ -67,7 +67,7 @@ if not which or "main" in which:
         win.pages[key].setGraphicsEffect(None)
         grab(win, f"win_{key}")
 if not which or "onboarding" in which:
-    from parrot.ui.onboarding import STEPS, Onboarding
+    from parrot.frontend.onboarding import STEPS, Onboarding
     ob = Onboarding(fa)
     for i, key in enumerate(STEPS):
         ob._go(i)

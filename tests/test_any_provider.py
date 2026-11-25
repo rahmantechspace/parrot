@@ -4,11 +4,19 @@ import types
 import pytest
 
 from parrot import config
-from parrot.ai import adapt, http, model_cache
-from parrot.ai.base import ModelInfo
-from parrot.ai.catalog import ORDER
-from parrot.ai.errors import AIError, AuthError, ModelError, QuotaError, RateLimitError, RetryableError
-from parrot.ai.router import AIRouter, Route
+from parrot.backend.ai.models import adapt, model_cache
+from parrot.backend.ai.models.catalog import ORDER
+from parrot.backend.ai.providers.base import ModelInfo
+from parrot.backend.ai.router import AIRouter, Route
+from parrot.backend.ai.transport import http
+from parrot.backend.ai.transport.errors import (
+    AIError,
+    AuthError,
+    ModelError,
+    QuotaError,
+    RateLimitError,
+    RetryableError,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -131,7 +139,7 @@ def test_a_retired_model_costs_one_failed_request_then_is_never_tried_again(cust
 
 def test_an_overloaded_model_is_not_asked_twice_the_next_route_answers(custom, monkeypatch):
     """6 Oct: Gemini's flash model answered 503 all afternoon; the retry on the same model doubled the wait."""
-    from parrot.ai.router import Route
+    from parrot.backend.ai.router import Route
     asked = []
 
     class P:
@@ -149,8 +157,8 @@ def test_an_overloaded_model_is_not_asked_twice_the_next_route_answers(custom, m
 def test_a_stalled_route_is_overtaken_by_the_next_one(custom, monkeypatch):
     import time
 
-    from parrot.ai import router as R
-    from parrot.ai.router import Route
+    from parrot.backend.ai import router as R
+    from parrot.backend.ai.router import Route
     monkeypatch.setitem(R.STALL_S, "command", 0.3)
     asked = []
 

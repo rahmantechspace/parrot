@@ -1,7 +1,7 @@
 """Updates and problem reports: version comparison, the release feed, and the pre-filled issue link."""
 import types
 
-from parrot.core import support
+from parrot.backend.core import support
 
 
 def _resp(status=200, json=None, raise_json=False):

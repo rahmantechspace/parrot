@@ -8,7 +8,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QApplication
 
 from parrot import qtutil
-from parrot.ui import theme
+from parrot.frontend import theme
 
 
 @pytest.fixture(scope="module")
@@ -67,7 +67,7 @@ def _paint(widget):
 
 
 def test_rig_paints_every_state(qapp):
-    from parrot.ui.rig import STATES, ParrotRig
+    from parrot.frontend.rig import STATES, ParrotRig
     rig = ParrotRig(seed=1)
     img = QImage(200, 200, QImage.Format.Format_ARGB32)
     for st in STATES:
@@ -82,7 +82,7 @@ def test_rig_paints_every_state(qapp):
 
 
 def test_desktop_parrot_states(qapp, ctrl, mode):
-    from parrot.ui.parrot import DesktopParrot
+    from parrot.frontend.parrot import DesktopParrot
     w = DesktopParrot(_App(ctrl))
     for st in ("listening", "command", "working", "done", "error", "info"):
         w.set_status(st, "Title", "sub", duration=1)
@@ -96,9 +96,9 @@ def test_desktop_parrot_states(qapp, ctrl, mode):
 
 
 def test_bubble_menu_and_card(qapp, ctrl, mode):
-    from parrot.ui.answercard import AnswerCard
-    from parrot.ui.bubble import Bubble
-    from parrot.ui.quickmenu import QuickMenu
+    from parrot.frontend.answercard import AnswerCard
+    from parrot.frontend.bubble import Bubble
+    from parrot.frontend.quickmenu import QuickMenu
     app = _App(ctrl)
     b = Bubble()
     b.set_anchor(QPoint(300, 300), "right")
@@ -120,7 +120,7 @@ def test_bubble_menu_and_card(qapp, ctrl, mode):
 
 
 def test_notch_island(qapp, ctrl):
-    from parrot.ui.notch import NotchIsland
+    from parrot.frontend.notch import NotchIsland
     n = NotchIsland(_App(ctrl))
     _paint(n)                                       # hidden: nothing drawn
     for st in ("listening", "working", "done", "error"):
@@ -164,7 +164,7 @@ def test_notch_peeks_on_its_own_and_preens_never_from_the_mouse(qapp, ctrl, monk
     """The mouse near the notch must not trigger anything (it would get in the way of the apps there)."""
     from PySide6.QtCore import QPoint
 
-    from parrot.ui import notch as N
+    from parrot.frontend import notch as N
     n = N.NotchIsland(_App(ctrl))
     monkeypatch.setattr(N.QCursor if hasattr(N, "QCursor") else __import__("PySide6.QtGui").QtGui.QCursor, "pos",
                         staticmethod(lambda: QPoint(int(n.nx + n.nw / 2), int(n.ny + n.nh + 5))), raising=False)
@@ -182,7 +182,7 @@ def test_notch_peeks_on_its_own_and_preens_never_from_the_mouse(qapp, ctrl, monk
 
 
 def test_notch_landing_nest_then_slides_inside(qapp, ctrl):
-    from parrot.ui.notch import NotchIsland
+    from parrot.frontend.notch import NotchIsland
     n = NotchIsland(_App(ctrl))
     right, left = n.landing_point(1), n.landing_point(-1)
     assert right.x() > n.nx + n.nw - 10 and left.x() < n.nx + 10     # beside the notch, on each side
@@ -202,7 +202,7 @@ def test_notch_landing_nest_then_slides_inside(qapp, ctrl):
 
 
 def test_main_window_every_page(qapp, ctrl, mode):
-    from parrot.ui.main_window import NAV, MainWindow
+    from parrot.frontend.main_window import NAV, MainWindow
     w = MainWindow(_App(ctrl))
     for key, *_ in NAV:
         if key:
@@ -213,7 +213,7 @@ def test_main_window_every_page(qapp, ctrl, mode):
 
 
 def test_onboarding_every_step(qapp, ctrl, mode):
-    from parrot.ui.onboarding import STEPS, Onboarding
+    from parrot.frontend.onboarding import STEPS, Onboarding
     o = Onboarding(_App(ctrl))
     for i in range(len(STEPS)):
         o._go(i)
@@ -224,8 +224,8 @@ def test_onboarding_every_step(qapp, ctrl, mode):
 
 
 def test_provider_card_detects_and_masks(qapp, ctrl):
-    from parrot.ai import catalog
-    from parrot.ui.provider_panel import KeyPasteBox, ProviderCard
+    from parrot.backend.ai.models import catalog
+    from parrot.frontend.provider_panel import KeyPasteBox, ProviderCard
     got = []
     box = KeyPasteBox(lambda pid, key: got.append(pid))
     box.edit.setText("sk-ant-api03-" + "x" * 40)
@@ -238,7 +238,7 @@ def test_provider_card_detects_and_masks(qapp, ctrl):
 
 
 def test_icons_render(qapp):
-    from parrot.ui import icons
+    from parrot.frontend import icons
     for name in icons.names():
         assert not icons.pixmap(name, 18, "#000").isNull(), name
 
@@ -247,7 +247,7 @@ _ = (os, time)
 
 
 def test_menu_bar_mark_is_a_parrot(qapp):
-    from parrot.ui import mark
+    from parrot.frontend import mark
     pm = mark.pixmap(18, "#000000", 2.0)
     img = pm.toImage()
     filled = sum(1 for x in range(img.width()) for y in range(img.height()) if img.pixelColor(x, y).alpha() > 128)
@@ -255,7 +255,7 @@ def test_menu_bar_mark_is_a_parrot(qapp):
 
 
 def test_apps_page_tone_and_rules_per_app(qapp, ctrl, mode):
-    from parrot.ui.pages.apps import AppsPage
+    from parrot.frontend.pages.apps import AppsPage
     page = AppsPage(_App(ctrl))
     names = [page.list.item(i).text() for i in range(page.list.count())]
     assert {"Teams", "Slack", "Outlook"} <= set(names)
@@ -284,7 +284,7 @@ def test_apps_page_tone_and_rules_per_app(qapp, ctrl, mode):
 def test_parrot_flies_to_the_pointer_when_no_caret_is_known(qapp, ctrl, monkeypatch):
     from PySide6.QtCore import QPoint
 
-    from parrot.ui import parrot as P
+    from parrot.frontend import parrot as P
     monkeypatch.setattr(P.QCursor, "pos", staticmethod(lambda: QPoint(400, 300)))
     bird = P.DesktopParrot(_App(ctrl))
     ctrl.caret_at_start = None
@@ -294,7 +294,7 @@ def test_parrot_flies_to_the_pointer_when_no_caret_is_known(qapp, ctrl, monkeypa
     t = bird.flight_target
     assert abs(t.x() + P.CX - 440) < 80 and abs(t.y() + P.CY - 300) < 120
     # an exact caret shows up a moment later: one hop over to it
-    from parrot.platform.base import CaretInfo
+    from parrot.backend.platform.base import CaretInfo
     ctrl.caret_at_start = CaretInfo(150, 200, 2, 18, "ax", True)
     bird._plan_flight()
     assert bird.flight_target != t and bird._flew_to_caret
@@ -302,7 +302,7 @@ def test_parrot_flies_to_the_pointer_when_no_caret_is_known(qapp, ctrl, monkeypa
 
 
 def test_hiding_the_parrot_for_the_notch_never_saves_parrot_off(qapp, ctrl):
-    from parrot.ui.parrot import DesktopParrot
+    from parrot.frontend.parrot import DesktopParrot
     ctrl.settings.set("desktop_parrot", True)
     bird = DesktopParrot(_App(ctrl))
     bird.set_user_hidden(True, remember=False)
@@ -326,7 +326,7 @@ def _run(bird, seconds, step=0.02):
 def test_parrot_lives_in_the_notch_nest_and_flies_out_to_work(qapp, ctrl):
     from PySide6.QtCore import QPoint
 
-    from parrot.ui.parrot import BIRD, DesktopParrot
+    from parrot.frontend.parrot import BIRD, DesktopParrot
     bird = DesktopParrot(_App(ctrl))
     changes, landings = [], []
     bird.nest_changed.connect(changes.append)
@@ -359,7 +359,7 @@ def test_parrot_lives_in_the_notch_nest_and_flies_out_to_work(qapp, ctrl):
 
 
 def test_parrot_forages_for_seeds_when_you_are_away(qapp, ctrl, monkeypatch):
-    from parrot.ui.parrot import DesktopParrot
+    from parrot.frontend.parrot import DesktopParrot
     idle = {"s": 200.0}
     monkeypatch.setattr(ctrl.platform, "idle_seconds", lambda: idle["s"], raising=False)
     bird = DesktopParrot(_App(ctrl))
@@ -386,7 +386,7 @@ def test_parrot_forages_for_seeds_when_you_are_away(qapp, ctrl, monkeypatch):
 
 
 def test_no_foraging_while_you_work(qapp, ctrl, monkeypatch):
-    from parrot.ui.parrot import DesktopParrot
+    from parrot.frontend.parrot import DesktopParrot
     monkeypatch.setattr(ctrl.platform, "idle_seconds", lambda: 3.0, raising=False)
     bird = DesktopParrot(_App(ctrl))
     _run(bird, 0.1)
@@ -397,7 +397,7 @@ def test_parrot_goes_home_even_when_the_pointer_rests_beside_it(qapp, ctrl, monk
     """After flying to the pointer, the pointer is near the parrot's window: it must still fly home."""
     from PySide6.QtCore import QPoint
 
-    from parrot.ui import parrot as P
+    from parrot.frontend import parrot as P
     bird = P.DesktopParrot(_App(ctrl))
     bird.set_nest(lambda side: (QPoint(700, 32) if side == 0 else QPoint(700 + 110 * side, 28), 38.0))
     bird.set_status("listening")
@@ -416,7 +416,7 @@ def test_parrot_goes_home_even_when_the_pointer_rests_beside_it(qapp, ctrl, monk
 def test_parrot_hunts_a_bug_and_carries_it_home(qapp, ctrl, monkeypatch):
     from PySide6.QtCore import QPoint
 
-    from parrot.ui.parrot import DesktopParrot
+    from parrot.frontend.parrot import DesktopParrot
     monkeypatch.setattr(ctrl.platform, "idle_seconds", lambda: 200.0, raising=False)
     bird = DesktopParrot(_App(ctrl))
     bird.show()
@@ -456,7 +456,7 @@ NOTCHES = {
 
 @pytest.mark.parametrize("model", list(NOTCHES))
 def test_notch_works_on_every_macbook(qapp, ctrl, model):
-    from parrot.ui.notch import GEOMETRY, NotchIsland
+    from parrot.frontend.notch import GEOMETRY, NotchIsland
     sw, w, h = NOTCHES[model]
     notch = ((sw - w) / 2, 0.0, float(w), float(h))
     n = NotchIsland(_App(ctrl), notch=notch)
@@ -482,7 +482,7 @@ def test_no_notch_any_more_brings_the_parrot_out_to_its_perch(qapp, ctrl):
     """Lid closed / external display only: the nest disappears, the parrot appears at its desktop perch."""
     from PySide6.QtCore import QPoint
 
-    from parrot.ui.parrot import DesktopParrot
+    from parrot.frontend.parrot import DesktopParrot
     bird = DesktopParrot(_App(ctrl))
     bird.set_nest(lambda side: (QPoint(700, 32) if side == 0 else QPoint(700 + 110 * side, 28), 38.0))
     assert bird.life.in_nest and not bird.isVisible()
@@ -492,7 +492,7 @@ def test_no_notch_any_more_brings_the_parrot_out_to_its_perch(qapp, ctrl):
 
 def test_pecking_beak_reaches_the_seed_on_the_ground(qapp):
     """The beak tip of the pecking pose is the lowest point in front of the feet, close to the ground."""
-    from parrot.ui import bird as B
+    from parrot.frontend import bird as B
     b = B.Bird(120)
     x, y = B._beak_tips(b._art)["peck"]
     assert 0.62 < x < 0.85                                    # in front of the feet (feet are at the centre)
@@ -501,7 +501,7 @@ def test_pecking_beak_reaches_the_seed_on_the_ground(qapp):
 
 def test_any_input_sends_the_foraging_parrot_straight_home(qapp, ctrl, monkeypatch):
     """Touch the mouse or keyboard (or wake the screen) and the parrot gets out of the way at once."""
-    from parrot.ui.parrot import DesktopParrot
+    from parrot.frontend.parrot import DesktopParrot
     idle = {"s": 200.0}
     monkeypatch.setattr(ctrl.platform, "idle_seconds", lambda: idle["s"], raising=False)
     bird = DesktopParrot(_App(ctrl))
@@ -517,7 +517,7 @@ def test_any_input_sends_the_foraging_parrot_straight_home(qapp, ctrl, monkeypat
 
 
 def test_seed_and_bug_outings_follow_their_switches(qapp, ctrl, monkeypatch):
-    from parrot.ui.parrot import DesktopParrot
+    from parrot.frontend.parrot import DesktopParrot
     monkeypatch.setattr(ctrl.platform, "idle_seconds", lambda: 200.0, raising=False)
     bird = DesktopParrot(_App(ctrl))
     bird.show()
@@ -547,7 +547,7 @@ def test_perch_nest_for_windows_and_macs_without_a_notch(qapp, ctrl):
     """No notch: the parrot sits in a nest at its perch; the empty nest stays there while it's out."""
     from PySide6.QtCore import QPoint
 
-    from parrot.ui.parrot import DesktopParrot
+    from parrot.frontend.parrot import DesktopParrot
     bird = DesktopParrot(_App(ctrl))
     bird.show()
     life = bird.life
@@ -574,7 +574,7 @@ def test_perch_nest_for_windows_and_macs_without_a_notch(qapp, ctrl):
 
 
 def test_parrot_life_settings_exist_for_notch_and_no_notch(qapp, ctrl, monkeypatch):
-    from parrot.ui.pages.general import GeneralPage
+    from parrot.frontend.pages.general import GeneralPage
     page = GeneralPage(_App(ctrl))
     text = " | ".join(lbl.text() for lbl in page.findChildren(__import__("PySide6.QtWidgets").QtWidgets.QLabel))
     assert "A nest at its perch" in text and "Eat seeds when I'm away" in text and "Chase bugs when I'm away" in text
@@ -586,7 +586,7 @@ def test_parrot_life_settings_exist_for_notch_and_no_notch(qapp, ctrl, monkeypat
 
 
 def test_notch_peek_can_be_switched_off(qapp, ctrl):
-    from parrot.ui.notch import NotchIsland
+    from parrot.frontend.notch import NotchIsland
     ctrl.settings.set("notch_peek", False)
     n = NotchIsland(_App(ctrl))
     n._next_peek = 0
@@ -597,8 +597,8 @@ def test_notch_peek_can_be_switched_off(qapp, ctrl):
 
 def test_default_provider_can_be_chosen_in_settings(qapp, ctrl, monkeypatch):
     """With several keys connected, the user picks which one Parrot uses (and can switch back to Automatic)."""
-    from parrot.ai.router import AIRouter
-    from parrot.ui.pages.providers import ProvidersPage
+    from parrot.backend.ai.router import AIRouter
+    from parrot.frontend.pages.providers import ProvidersPage
     for var, val in (("OPENAI_API_KEY", "sk-test-openai-000000000000"), ("GROQ_API_KEY", "gsk_test_groq_0000000000")):
         monkeypatch.setenv(var, val)
     ctrl.settings.set("providers", {"openai": {"enabled": True}, "groq": {"enabled": True}})
@@ -622,10 +622,10 @@ def test_default_provider_can_be_chosen_in_settings(qapp, ctrl, monkeypatch):
 
 
 def test_user_can_choose_the_provider_and_model_for_each_job(qapp, ctrl, monkeypatch, tmp_path):
-    from parrot.ai import model_cache
-    from parrot.ai.base import ModelInfo
-    from parrot.ai.router import AIRouter
-    from parrot.ui.pages.providers import ProvidersPage
+    from parrot.backend.ai.models import model_cache
+    from parrot.backend.ai.providers.base import ModelInfo
+    from parrot.backend.ai.router import AIRouter
+    from parrot.frontend.pages.providers import ProvidersPage
     monkeypatch.setenv("PARROT_DATA_DIR", str(tmp_path))
     for var, val in (("OPENAI_API_KEY", "sk-test-openai-000000000000"), ("GROQ_API_KEY", "gsk_test_groq_0000000000")):
         monkeypatch.setenv(var, val)
@@ -671,9 +671,9 @@ def test_every_switch_from_the_original_settings_page_exists(qapp, ctrl):
     """Earlier versions had these switches; each must be reachable in 2.0's settings."""
     from PySide6.QtWidgets import QLabel
 
-    from parrot.ui.pages.general import GeneralPage
-    from parrot.ui.pages.privacy import PrivacyPage
-    from parrot.ui.pages.voice import VoicePage
+    from parrot.frontend.pages.general import GeneralPage
+    from parrot.frontend.pages.privacy import PrivacyPage
+    from parrot.frontend.pages.voice import VoicePage
     text = ""
     for cls in (GeneralPage, VoicePage, PrivacyPage):
         text += " | ".join(lbl.text() for lbl in cls(_App(ctrl)).findChildren(QLabel)) + " | "
@@ -685,7 +685,7 @@ def test_every_switch_from_the_original_settings_page_exists(qapp, ctrl):
 
 
 def _two_providers(ctrl, monkeypatch, tmp_path):
-    from parrot.ai.router import AIRouter
+    from parrot.backend.ai.router import AIRouter
     monkeypatch.setenv("PARROT_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-openai-000000000000")
     monkeypatch.setenv("GEMINI_API_KEY", "AIzaTestKey0000000000000000000000000000")
@@ -701,7 +701,7 @@ def _two_providers(ctrl, monkeypatch, tmp_path):
 
 def test_read_aloud_voice_can_be_chosen_per_provider(qapp, ctrl, monkeypatch, tmp_path):
     """The voice list follows the provider that reads aloud, and each provider keeps its own favourite."""
-    from parrot.ui.voice_picker import VoicePicker
+    from parrot.frontend.voice_picker import VoicePicker
     real, fake_app = _two_providers(ctrl, monkeypatch, tmp_path)
     previews = []
     monkeypatch.setattr(ctrl, "speaker", lambda: type("S", (), {"preview": lambda self, v, e: previews.append((v, e))})(),
@@ -731,7 +731,7 @@ def test_read_aloud_voice_can_be_chosen_per_provider(qapp, ctrl, monkeypatch, tm
 
 
 def test_read_aloud_can_use_the_built_in_voice_or_a_cloud_provider(qapp, ctrl, monkeypatch, tmp_path):
-    from parrot.ui.pages.providers import BUILT_IN, ProvidersPage
+    from parrot.frontend.pages.providers import BUILT_IN, ProvidersPage
     real, fake_app = _two_providers(ctrl, monkeypatch, tmp_path)
     page = ProvidersPage(fake_app)
     prov, model = page._job_rows["tts"]
@@ -754,14 +754,14 @@ def test_quick_menu_keeps_everything_the_first_version_had(qapp, ctrl):
     """Copy last, the Hey Parrot switch and Quit were in the earlier quick menu: they must stay."""
     from PySide6.QtWidgets import QPushButton
 
-    from parrot.ui.quickmenu import QuickMenu
-    from parrot.ui.widgets import Toggle
+    from parrot.frontend.quickmenu import QuickMenu
+    from parrot.frontend.widgets import Toggle
     app = _App(ctrl)
     ctrl.settings.set("wake_word", False)
     m = QuickMenu(app, QPoint(300, 300), "right")
     buttons = {b.text().strip(): b for b in m.findChildren(QPushButton)}
     assert {"Copy last", "Hide parrot", "Dictate", "Ask / command"} <= set(buttons)
-    from parrot.ui.widgets import IconButton
+    from parrot.frontend.widgets import IconButton
     assert "Quit Parrot" in {b.toolTip() for b in m.findChildren(IconButton)}
     assert "Pause" in buttons or "Resume" in buttons
     assert len(m.findChildren(Toggle)) == 4                   # read aloud, see screen, Hey Parrot, sounds
@@ -779,8 +779,8 @@ def test_about_page_download_and_report_buttons(qapp, ctrl, mode, monkeypatch, t
     """Check for updates shows a Download button when something newer exists; Report a problem opens a pre-filled
     issue with the version and the (scrubbed) end of the log, through the user's browser."""
     from parrot import config
-    from parrot.core import support
-    from parrot.ui.pages.about import AboutPage
+    from parrot.backend.core import support
+    from parrot.frontend.pages.about import AboutPage
     logs = tmp_path / "logs"
     logs.mkdir()
     (logs / "parrot.log").write_text("INFO started\nERROR mic failed sk-ant-api03-abcdefghijklmnop\n", encoding="utf-8")
@@ -811,7 +811,7 @@ def test_about_page_download_and_report_buttons(qapp, ctrl, mode, monkeypatch, t
 
 
 def test_about_page_shows_a_known_update_on_open(qapp, ctrl, mode):
-    from parrot.ui.pages.about import AboutPage
+    from parrot.frontend.pages.about import AboutPage
     app = _App(ctrl)
     app.latest_release = ("9.9.9", "https://example.org/dl")
     page = AboutPage(app)
@@ -820,8 +820,8 @@ def test_about_page_shows_a_known_update_on_open(qapp, ctrl, mode):
 
 def test_about_page_in_a_company_build_has_no_report_button(qapp, ctrl, mode, monkeypatch):
     from parrot import config
-    from parrot.ui.pages.about import AboutPage
-    from parrot.ui.widgets import Button
+    from parrot.frontend.pages.about import AboutPage
+    from parrot.frontend.widgets import Button
     monkeypatch.setattr(config, "HOMEPAGE", "")
     page = AboutPage(_App(ctrl))
     assert "Report a problem" not in [b.text() for b in page.findChildren(Button)]

@@ -4,7 +4,7 @@ import time
 import numpy as np
 from tests.conftest import chunks, silence, tone
 
-from parrot.core.pipeline import LiveSession
+from parrot.backend.voice.stt.pipeline import LiveSession
 
 
 def speech(n_phrases, gap=0.6):

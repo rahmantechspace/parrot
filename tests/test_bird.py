@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 from PIL import ImageOps
 
-from parrot.ui import bird as birdmod
-from parrot.ui.bird import Bird
+from parrot.frontend import bird as birdmod
+from parrot.frontend.bird import Bird
 
 POSES = ["side", "side_talk", "toward", "toward_talk", "preen", "look_back", "happy", "fly_up", "fly_mid",
          "fly_down"]

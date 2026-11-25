@@ -55,17 +55,28 @@ Optional offline speech-to-text: `pip install -e ".[local]"`.
 
 ```
 src/parrot/
-  app.py              Qt application: windows, tray/menu bar, single instance, wiring
-  logs.py             the log file: one format, a logger per module, your words kept out
-  core/               controller (sessions, routing) + pure logic: prompts, languages, voice commands,
-                      launcher, quick actions, workplace guard, VAD pipeline, files
-  ai/                 vendor-neutral providers, router (failover, hedging, streamed answers), usage & cost
-  platform/           OS integration behind one interface: windows/ (Win32, UIA, COM) and macos/ (Carbon,
-                      Accessibility, AppleScript)
-  integrations/       spreadsheets (formula planner + safety), @mentions
-  voice/              read-aloud (system or cloud voices), wake word
-  ui/                 design system, desktop parrot, notch island, answer card, quick menu, main window,
-                      onboarding
+  app.py                 the Qt application: starts everything, tray / menu bar, single instance
+  config.py  secrets.py  settings and data files; API keys in the OS keychain
+  logs.py                the log file: one format, a logger per module, your words kept out
+
+  frontend/              everything you see: design system, desktop parrot, notch island, answer card,
+                         quick menu, main window and its pages, onboarding
+
+  backend/
+    core/                the controller (sessions, routing) and the pure logic: prompts, languages,
+                         voice commands, launcher, quick actions, workplace guard
+    ai/                  router (failover, hedging, streamed answers), usage and cost
+      providers/           one class per kind of AI service, behind one interface
+      models/              provider catalog, each account's model list, what each model accepts
+      transport/           pooled HTTP session, event streams, error mapping
+    voice/
+      stt/                 microphone, phrase detection, transcription while you speak
+      tts/                 read-aloud: voice choice, synthesis, playback
+      wakeword.py          "Hey Parrot", offline
+    vision/              screen capture for questions about what you're looking at
+    platform/            the OS behind one interface: windows/ (Win32, UIA, COM), macos/ (Carbon,
+                         Accessibility, AppleScript)
+    integrations/        spreadsheets (formula planner and safety), @mentions
 ```
 
 More: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md) ·

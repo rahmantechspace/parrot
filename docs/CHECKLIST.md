@@ -15,32 +15,32 @@ _Last reviewed: 26 Nov 2026 (audit of the whole tree: AI pipeline, voice in and 
 
 ## 2. AI pipeline
 
-How a request travels: `controller` → `ai/router.py` (which provider and model, failover, benching) →
-one provider class (`openai_compat`, `xai`, `gemini`, `anthropic_provider`, `local_whisper`) → `ai/http.py`.
+How a request travels: `controller` → `backend/ai/router.py` (which provider and model, failover, benching) →
+one provider class (`openai_compat`, `xai`, `gemini`, `anthropic_provider`, `local_whisper`) → `backend/ai/transport/http.py`.
 
-- [x] One interface for every provider (`ai/base.py`): `chat`, `chat_stream`, `transcribe`, `speak`, `list_models`
+- [x] One interface for every provider (`backend/ai/providers/base.py`): `chat`, `chat_stream`, `transcribe`, `speak`, `list_models`
 - [x] Gemini, OpenAI and Grok are offered first: one key each covers speech in, writing, screen questions and
       speech out (`catalog.ORDER`, onboarding, the AI providers page)
 - [x] A failing model is skipped and the next one answers; a retired model is tried once and never again
-- [x] Optional request settings a model rejects are dropped and remembered (`ai/adapt.py`), with no test requests
+- [x] Optional request settings a model rejects are dropped and remembered (`backend/ai/models/adapt.py`), with no test requests
 - [x] Answers are streamed: the card shows the first words while the rest is written (all three provider kinds)
 - [x] OpenAI defaults moved off the models being switched off (see section 6)
 - [ ] **Streamed answers seen live** on OpenAI and on Gemini. Check: ask Parrot a question, watch the card fill
       in, and find `answer: first words NNNms after release` in the log. Written against the documented
       formats and tested on recorded-shape streams; not yet run against the real services.
-- [ ] **Grok speech seen live** (`ai/xai.py`: `/v1/stt`, `/v1/tts`). Check: connect an xAI key, set it as the
+- [ ] **Grok speech seen live** (`backend/ai/providers/xai.py`: `/v1/stt`, `/v1/tts`). Check: connect an xAI key, set it as the
       default provider, dictate one sentence and have one answer read aloud. Built from xAI's documentation;
       no xAI key on the development Mac.
 - [ ] **OpenAI `gpt-6-luna` clean-up speed**. Parrot asks it to think at `low`. Check the `polish=` time in
       `dictation done` lines; if it is over about 700 ms, try `none` in `openai_compat._effort`.
 - [ ] Claude clean-up on `claude-haiku-4-5` seen live (no Anthropic key on the development Mac)
-- [ ] Prices in `ai/usage.py` for the new names (`gpt-6-luna`, `gpt-5.6-terra`, `gpt-transcribe`, Grok speech):
+- [ ] Prices in `backend/ai/usage.py` for the new names (`gpt-6-luna`, `gpt-5.6-terra`, `gpt-transcribe`, Grok speech):
       today they fall back to the provider's general rate, or show no cost at all. Take them from the
       providers' pricing pages so the Usage page and the budget alert stay right.
 
 ## 3. Voice in (microphone to text)
 
-`core/audio.py` records 16 kHz mono in 50 ms blocks → `core/pipeline.py` cuts phrases at 360 ms pauses and
+`backend/voice/stt/audio.py` records 16 kHz mono in 50 ms blocks → `backend/voice/stt/pipeline.py` cuts phrases at 360 ms pauses and
 sends each to speech-to-text while you are still talking → on release only the last phrase is still in flight.
 
 - [x] Phrases are transcribed in parallel while the user speaks; text is assembled in spoken order
@@ -53,12 +53,12 @@ sends each to speech-to-text while you are still talking → on release only the
 - [ ] **Live transcription sessions** (the real step to "instant"): keep one socket open and stream the
       microphone, so words come back while you speak and nothing is left to wait for at release.
       OpenAI `gpt-live-transcribe`, Gemini Live and xAI streaming speech-to-text all work this way. Needs a
-      WebSocket dependency, a new `ai/live.py` session interface beside `transcribe`, and live testing that
+      WebSocket dependency, a new `backend/ai/live.py` session interface beside `transcribe`, and live testing that
       costs real requests. Not started; this is the next piece of work.
 
 ## 4. Voice out (text to speech)
 
-`voice/speaker.py`: the answer is split into sentences, up to three are synthesised at once, and playback starts
+`backend/voice/tts/speaker.py`: the answer is split into sentences, up to three are synthesised at once, and playback starts
 when the first one is ready.
 
 - [x] First sentence is short on purpose so audio starts sooner; the beak follows the real loudness
@@ -101,17 +101,19 @@ Dates from the providers' own deprecation pages, read on 26 Nov 2026. Re-read th
 
 ## 7. Code and structure
 
-- [x] `src/` layout, one package per responsibility (`ai`, `core`, `platform`, `integrations`, `voice`, `ui`)
-- [x] The OS is behind one interface (`platform/base.py`), the AI vendor behind another (`ai/base.py`)
+- [x] `frontend/` (what the user sees) and `backend/` (everything behind it); inside the backend one folder
+      per responsibility: `ai/` (`providers/`, `models/`, `transport/`), `voice/` (`stt/`, `tts/`), `vision/`,
+      `core/`, `platform/`, `integrations/`. Absolute imports throughout.
+- [x] The OS is behind one interface (`backend/platform/base.py`), the AI vendor behind another (`backend/ai/providers/base.py`)
 - [x] Lint clean on the whole tree; CI lints with the full rule set
-- [ ] `core/controller.py` is 1,700 lines and does six jobs (recording sessions, dictation, commands, answers,
-      spreadsheets, read-aloud). Split it by job into `core/session.py`, `core/dictation.py`, `core/commands.py`
-      and `core/answers.py`, one at a time, each move covered by the existing controller tests.
+- [ ] `backend/core/controller.py` is 1,700 lines and does six jobs (recording sessions, dictation, commands, answers,
+      spreadsheets, read-aloud). Split it by job into `backend/core/session.py`, `backend/core/dictation.py`, `backend/core/commands.py`
+      and `backend/core/answers.py`, one at a time, each move covered by the existing controller tests.
 - [ ] `app.py` (830 lines) mixes the Qt application with the `PARROT_DEBUG` self-test commands: move those to
       `debug.py`
 - [ ] 48 places catch every exception and do nothing. Most guard optional OS calls; each should either log at
       DEBUG or say in a comment why silence is right.
-- [ ] No type checker runs. Add `mypy` (or `pyright`) on `ai/` and `core/` first, where the interfaces live.
+- [ ] No type checker runs. Add `mypy` (or `pyright`) on `backend/ai/` and `backend/core/` first, where the interfaces live.
 
 ## 8. Release
 

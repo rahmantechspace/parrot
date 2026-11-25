@@ -30,24 +30,37 @@ flow; the platform layer hides the OS; the AI router hides the vendor.
 
 ## Packages
 
-| Package | Responsibility |
+Everything lives in `src/parrot/`. Two folders hold almost all of it: `frontend/` is what the user sees,
+`backend/` is everything behind it. The frontend never calls a provider, the microphone or the OS; it asks the
+controller. The backend never touches a widget; it reports through the `Bridge`.
+
+| Where | Responsibility |
 |---|---|
 | `app.py` | Qt app, single instance, tray / menu bar, Bridge (controller → UI, thread-safe) |
+| `config.py`, `secrets.py` | Settings and data files (OS data folder), migrations; API keys in the OS keychain |
 | `logs.py` | The log file: one line format, a logger per module, the user's words kept out (`said`) |
-| `config.py`, `secrets.py` | Settings & data files (OS data folder), migrations; API keys in the OS keychain |
 | `apps.py` | Cross-platform app identity: exe names + bundle ids → one key ("outlook"), categories |
-| `core/` | `controller.py` (sessions, routing, insertion), prompts (`engine`), languages (`lang`), voice commands (`actions`), `assistant`, `launcher`, `quick`, `workplace`, `rules`, VAD `pipeline`, `audio`, `files`, `screen`, `richtext` |
-| `ai/` | Provider interface (`base`), OpenAI-compatible / xAI / Anthropic (SDK) / Gemini / local Whisper, `http` (pooled session, error mapping, event streams), `adapt` (settings a model rejects), `catalog` (providers, defaults, key detection), `model_cache`, `router`, `usage`; `catalog.add_spec` + an optional `parrot_ext` package on the path add providers that aren't built in (a company gateway) without touching this repo |
-| `platform/` | `base.Platform` interface + `windows/` and `macos/` backends, shortcut parsing |
-| `integrations/` | Spreadsheet planner & formula safety, @mention parsing |
-| `voice/` | Read-aloud speaker (system / cloud voices), speech text helpers, wake word |
-| `ui/` | Theme, icons, widgets, vector parrot `rig`, desktop `parrot`, `notch`, `bubble`, `quickmenu`, `answercard`, `main_window` + `pages/`, `onboarding`, `provider_panel` |
+| `frontend/` | Theme, icons, widgets, vector parrot `rig`, desktop `parrot`, `notch`, `bubble`, `quickmenu`, `answercard`, `main_window` + `pages/`, `onboarding`, `provider_panel` |
+| `backend/core/` | `controller.py` (sessions, routing, insertion), prompts (`engine`), languages (`lang`), voice commands (`actions`), `assistant`, `launcher`, `quick`, `workplace`, `rules`, `files`, `richtext`, `support` |
+| `backend/ai/` | `router` (which provider and model, failover, streamed answers), `usage` |
+| `backend/ai/providers/` | The `Provider` interface (`base`) and one class per kind of service: OpenAI-compatible, xAI, Gemini, Anthropic (SDK), local Whisper |
+| `backend/ai/models/` | `catalog` (providers, defaults, key detection, extensions), `model_cache` (each account's models, what worked), `adapt` (settings a model rejects) |
+| `backend/ai/transport/` | `http` (pooled session, event streams, error mapping), `errors` |
+| `backend/voice/stt/` | `audio` (microphone, cues), `pipeline` (phrase detection, transcription while speaking) |
+| `backend/voice/tts/` | `speaker` (read aloud), `audio_codec`, `speech_text`, `expressive` |
+| `backend/voice/wakeword.py` | "Hey Parrot", offline |
+| `backend/vision/` | `screen` (prompts for screen questions), `imaging` (encoding the capture) |
+| `backend/platform/` | `base.Platform` interface + `windows/` and `macos/` backends, shortcut parsing |
+| `backend/integrations/` | Spreadsheet planner and formula safety, @mention parsing |
+
+A company build adds providers without touching this repo: `catalog.add_spec` plus an optional `parrot_ext`
+package on the path.
 
 ## How a request travels
 
 ```
  speak ─► Recorder (16 kHz, 50 ms blocks) ─► Segmenter (cuts at 360 ms pauses) ─► router.transcribe, one
-          core/audio.py                      core/pipeline.py                      request per phrase, in parallel
+          voice/stt/audio.py                 voice/stt/pipeline.py                 request per phrase, in parallel
                                                                                           │
  release ─► last phrase arrives ─► plan (snippet? command? question?) ─► router.chat_hedged (clean-up)
                                                                                           │
@@ -58,7 +71,7 @@ flow; the platform layer hides the OS; the AI router hides the vendor.
                                                                synthesised three at a time, played in order
 ```
 
-- **Router** (`ai/router.py`): builds the chain of `provider:model` routes for a job (the user's pick, then every
+- **Router** (`backend/ai/router.py`): builds the chain of `provider:model` routes for a job (the user's pick, then every
   connected provider in order), walks it on failure, benches what fails, and for commands asks a second route
   when the first has said nothing for 8 s.
 - **Streaming** (`_LiveText` in the router): attempts report "the answer so far"; only one attempt is shown at a

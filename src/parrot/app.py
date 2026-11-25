@@ -16,11 +16,11 @@ from PySide6.QtGui import QAction, QCursor, QGuiApplication, QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from . import APP_NAME, __version__, config, logs, qtutil
-from . import platform as _platform
-from .core import support
-from .ui import theme
-from .ui.floating import native_windows
+from parrot import APP_NAME, __version__, config, logs, qtutil
+from parrot.backend import platform as _platform
+from parrot.backend.core import support
+from parrot.frontend import theme
+from parrot.frontend.floating import native_windows
 
 log = logging.getLogger(__name__)
 INSTANCE_KEY = f"parrot-voice-{os.getuid() if hasattr(os, 'getuid') else os.environ.get('USERNAME', 'user')}"
@@ -96,7 +96,7 @@ class ParrotApp(QObject):
         self.platform = _platform.get()
         self.bridge = Bridge()
         self._connect_bridge()
-        from .core.controller import Controller
+        from parrot.backend.core.controller import Controller
         self.controller = Controller(self.settings, self.personas, self.memory, self.history, self.paths,
                                      self.bridge, self.platform)
         self.parrot = None
@@ -109,7 +109,7 @@ class ParrotApp(QObject):
         self.window = None
         self.onboarding = None
         self._asked_permissions: set = set()
-        from .ui.bubble import Bubble
+        from parrot.frontend.bubble import Bubble
         self.bubble = Bubble()
         self._build_companion()
         self._watch_screens()
@@ -144,7 +144,7 @@ class ParrotApp(QObject):
 
     @staticmethod
     def _fmt(combo):
-        from .platform.hotkeys import format_combo
+        from parrot.backend.platform.hotkeys import format_combo
         return format_combo(combo or "")
 
     # ------------------------------------------------------------------ companions
@@ -155,7 +155,7 @@ class ParrotApp(QObject):
     def _build_companion(self):
         if self._use_notch():
             if self.notch is None:
-                from .ui.notch import NotchIsland
+                from parrot.frontend.notch import NotchIsland
                 self.notch = NotchIsland(self)
                 self.notch.clicked.connect(self._open_menu_from_notch)
                 self.notch.double_clicked.connect(lambda: self.controller.start_hands_free())
@@ -163,7 +163,7 @@ class ParrotApp(QObject):
         elif self.notch is not None:
             self.notch.hide()
         if self.parrot is None:
-            from .ui.parrot import DesktopParrot
+            from parrot.frontend.parrot import DesktopParrot
             self.parrot = DesktopParrot(self)
             self.parrot.clicked.connect(self.toggle_menu)
             self.parrot.double_clicked.connect(lambda: self.controller.start_hands_free())
@@ -272,7 +272,7 @@ class ParrotApp(QObject):
 
     def _card_obj(self):
         if self.card is None:
-            from .ui.answercard import AnswerCard
+            from parrot.frontend.answercard import AnswerCard
             self.card = AnswerCard(self)
         anchor, side = self._anchor()
         self.card.set_anchor(anchor, side)
@@ -339,7 +339,7 @@ class ParrotApp(QObject):
         if self.menu is not None and self.menu.alive:
             self.menu.close_menu()
             return
-        from .ui.quickmenu import QuickMenu
+        from parrot.frontend.quickmenu import QuickMenu
         anchor, side = self.parrot.anchor()
         self.parrot.menu_open = True
         self.menu = QuickMenu(self, anchor, side)
@@ -348,7 +348,7 @@ class ParrotApp(QObject):
         if self.menu is not None and self.menu.alive:
             self.menu.close_menu()
             return
-        from .ui.quickmenu import QuickMenu
+        from parrot.frontend.quickmenu import QuickMenu
         anchor, _ = self.notch.anchor()
         self.menu = QuickMenu(self, anchor, "below")
 
@@ -359,13 +359,13 @@ class ParrotApp(QObject):
     # ------------------------------------------------------------------ windows
     def open_main(self, page: str | None = None):
         if self.window is None:
-            from .ui.main_window import MainWindow
+            from parrot.frontend.main_window import MainWindow
             self.window = MainWindow(self)
         self.window.present(page)
 
     def open_onboarding(self):
         if self.onboarding is None:
-            from .ui.onboarding import Onboarding
+            from parrot.frontend.onboarding import Onboarding
             self.onboarding = Onboarding(self, on_done=self._onboarding_done)
         if hasattr(self.platform, "set_dock_visible") and native_windows():
             self.platform.set_dock_visible(True)
@@ -397,7 +397,7 @@ class ParrotApp(QObject):
 
     def set_default_provider(self, pid: str | None):
         """Use this provider for everything it can do (None = automatic). Others stay as backup."""
-        from .ai.catalog import SPECS
+        from parrot.backend.ai.models.catalog import SPECS
         self.settings.set("default_provider", pid or None)
         self.controller.router.reload()
         name = SPECS[pid].name if pid in SPECS else "Automatic"
@@ -513,7 +513,7 @@ class ParrotApp(QObject):
             if sys.platform == "darwin":
                 import ApplicationServices as AS
 
-                from .platform.macos import ax
+                from parrot.backend.platform.macos import ax
                 el = ax.focused_element(fg.pid)
                 role, sub = ax.role(el) if el is not None else None, ax.attr(el, AS.kAXSubroleAttribute)
             log.info("diag field: %s (role=%s subrole=%s) app=%s bundle=%s known=%s cats=%s", plat.field_kind(fg), role,
@@ -530,9 +530,9 @@ class ParrotApp(QObject):
                          lf._pending is not None, lf._peck is not None,
                          getattr(b.bird, "pose_now", None) if b.bird else None, lf.idle_seconds())
         elif cmd == "hotkey" and sys.platform == "darwin":
-            from .platform.hotkeys import parse_combo
-            from .platform.macos import input as mi
-            from .platform.macos.hotkeys import KEYCODES
+            from parrot.backend.platform.hotkeys import parse_combo
+            from parrot.backend.platform.macos import input as mi
+            from parrot.backend.platform.macos.hotkeys import KEYCODES
             mods, key = parse_combo(ctrl.hotkey_combo(msg.get("name") or "dictate"))
             mi.kVK.setdefault(key, KEYCODES[key])
             flags = 0
@@ -540,8 +540,8 @@ class ParrotApp(QObject):
                 flags |= {"cmd": mi.CMD, "shift": mi.SHIFT, "alt": mi.ALT, "ctrl": mi.CTRL}[m]
             log.info("debug: posting %s+%s -> %s", "+".join(mods), key, mi.send_key(key, flags))
         elif cmd == "key" and sys.platform == "darwin":       # e.g. {"cmd":"key","key":"l","mods":["cmd"]}
-            from .platform.macos import input as mi
-            from .platform.macos.hotkeys import KEYCODES
+            from parrot.backend.platform.macos import input as mi
+            from parrot.backend.platform.macos.hotkeys import KEYCODES
             key = str(msg.get("key"))
             mi.kVK.setdefault(key, KEYCODES[key])
             flags = 0
@@ -605,7 +605,7 @@ class ParrotApp(QObject):
                 if sys.platform == "darwin":
                     import ApplicationServices as AS
 
-                    from .platform.macos import ax
+                    from parrot.backend.platform.macos import ax
                     el = ax.focused_element(fg.pid)
                     rng = ax.attr(el, AS.kAXSelectedTextRangeAttribute)
                     try:
@@ -640,7 +640,7 @@ class ParrotApp(QObject):
         self.tray = None
         if not QSystemTrayIcon.isSystemTrayAvailable():
             return
-        from .ui import mark
+        from parrot.frontend import mark
         icon = QIcon()
         if sys.platform == "darwin":
             pm = mark.pixmap(18, "#000000", 2.0)
@@ -671,7 +671,7 @@ class ParrotApp(QObject):
         m.addAction("Dictate now", lambda: self.controller.start_hands_free("dictate"))
         m.addAction("Ask Parrot…", lambda: self.controller.start_hands_free("command"))
         m.addSeparator()
-        from .ai.catalog import SPECS
+        from parrot.backend.ai.models.catalog import SPECS
         router = self.controller.router
         connected = router.configured()
         if len(connected) > 1:                              # switch provider in two clicks

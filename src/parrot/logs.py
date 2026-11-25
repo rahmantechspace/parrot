@@ -1,9 +1,11 @@
 """Logging: one rotating file, one line format, and none of the user's words in it unless asked.
 
-    2026-11-26 10:15:02.123 INFO    core.controller      [process] dictation done: total=968ms stt=253ms ...
-    when                    level   part of Parrot       thread    what happened
+    2026-11-26 10:15:02.123 INFO    core.controller          [process] dictation done: total=968ms stt=253ms ...
+    when                    level   part of Parrot           thread    what happened
 
-Every module logs through `logging.getLogger(__name__)`, so each line names the part of Parrot it came from.
+Every module logs through `logging.getLogger(__name__)`, so each line names the part of Parrot it came from:
+the module's path without the leading `parrot.backend.` (`ai.router` is `backend/ai/router.py`,
+`frontend.notch` is `frontend/notch.py`).
 
 The log can travel: "Report a problem" puts its last lines into a public issue. What the user said, dictated or
 selected is therefore written as a size (`<12 words>`), never as text. Starting Parrot with `PARROT_DEBUG=1`
@@ -20,7 +22,7 @@ import sys
 import threading
 
 ROOT = "parrot"
-LINE = "%(asctime)s.%(msecs)03d %(levelname)-7s %(area)-20s [%(threadName)s] %(message)s"
+LINE = "%(asctime)s.%(msecs)03d %(levelname)-7s %(area)-24s [%(threadName)s] %(message)s"
 MAX_BYTES = 2_000_000
 KEPT_FILES = 3
 
@@ -42,7 +44,7 @@ def said(text: str | None, limit: int = 60) -> str:
 
 class _Line(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
-        record.area = record.name.removeprefix(ROOT + ".")
+        record.area = record.name.removeprefix(ROOT + ".").removeprefix("backend.")
         return super().format(record)
 
 

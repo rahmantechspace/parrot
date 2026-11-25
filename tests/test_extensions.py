@@ -6,9 +6,9 @@ import types
 import pytest
 
 from parrot import config
-from parrot.ai import catalog
-from parrot.ai.base import COMMAND, POLISH, STT, Provider, ProviderSpec
-from parrot.ai.router import AIRouter, Route
+from parrot.backend.ai.models import catalog
+from parrot.backend.ai.providers.base import COMMAND, POLISH, STT, Provider, ProviderSpec
+from parrot.backend.ai.router import AIRouter, Route
 
 
 class GatewayProvider(Provider):
@@ -60,7 +60,7 @@ def test_a_parrot_ext_package_on_the_path_is_loaded(tmp_path, monkeypatch, gatew
     pkg = tmp_path / "parrot_ext"
     pkg.mkdir()
     (pkg / "__init__.py").write_text(textwrap.dedent("""
-        from parrot.ai.base import COMMAND, POLISH, ProviderSpec
+        from parrot.backend.ai.providers.base import COMMAND, POLISH, ProviderSpec
         PROVIDERS = ("gateway",)
 
         def register(add_spec):
@@ -86,7 +86,7 @@ def test_without_an_extension_nothing_changes():
 
 def test_a_company_build_can_switch_the_update_feed_and_homepage_off(monkeypatch):
     from parrot import config
-    from parrot.ai.catalog import SPECS, build
+    from parrot.backend.ai.models.catalog import SPECS, build
     monkeypatch.setattr(config, "HOMEPAGE", "")
     assert "HTTP-Referer" not in build(SPECS["openrouter"], "sk-or-test")._headers()
     monkeypatch.setattr(config, "HOMEPAGE", "https://example.org/parrot")

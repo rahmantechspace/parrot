@@ -8,8 +8,8 @@ import time
 import numpy as np
 
 from parrot.apps import AppContext
-from parrot.platform.base import HotkeyBackend, InsertResult, Platform
-from parrot.platform.hotkeys import HotkeyError, parse_combo
+from parrot.backend.platform.base import HotkeyBackend, InsertResult, Platform
+from parrot.backend.platform.hotkeys import HotkeyError, parse_combo
 
 
 class FakeHotkeys(HotkeyBackend):
@@ -135,7 +135,7 @@ class FakeRouter:
         return None
 
     def chain(self, job):
-        from parrot.ai.router import Route
+        from parrot.backend.ai.router import Route
         return [Route("openai", "fake-model")]
 
     def default_model(self, pid, job):

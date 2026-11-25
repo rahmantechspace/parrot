@@ -7,7 +7,7 @@ pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="macOS input")
 
 
 def test_leading_space_after_existing_text():
-    from parrot.platform.macos.input import with_leading_space as w
+    from parrot.backend.platform.macos.input import with_leading_space as w
     assert w("The report.", ".") == " The report."          # "...Third line.|" -> no glued "line.The"
     assert w("the report", "d") == " the report"
     assert w("The report.", " ") == "The report."           # already a space
@@ -21,7 +21,7 @@ def test_leading_space_after_existing_text():
 
 def test_modifier_keys_are_released_like_a_real_keyboard(monkeypatch):
     """⌘V must end with ⌘ released; otherwise macOS thinks ⌘ is held and the user's next click is a ⌘-click."""
-    from parrot.platform.macos import input as mi
+    from parrot.backend.platform.macos import input as mi
     posted = []
     monkeypatch.setattr(mi.Quartz, "CGEventPost", lambda tap, ev: posted.append(ev))
     made = []
@@ -45,7 +45,7 @@ def test_modifier_keys_are_released_like_a_real_keyboard(monkeypatch):
 
 def test_caret_range_is_decoded_whatever_shape_pyobjc_returns(monkeypatch):
     """PyObjC returns CFRange as (ok, (location, length)); reading .location crashed and broke spacing."""
-    from parrot.platform.macos import ax
+    from parrot.backend.platform.macos import ax
 
     class Struct:
         location, length = 12, 3
@@ -64,9 +64,9 @@ def test_caret_range_is_decoded_whatever_shape_pyobjc_returns(monkeypatch):
 def test_replacing_a_selection_with_the_same_text_is_not_pasted_a_second_time(monkeypatch):
     """The field looks unchanged afterwards, which used to be read as 'ignored' and pasted on top: doubled text."""
     from parrot.apps import AppContext
-    from parrot.platform.base import InsertResult
-    from parrot.platform.macos import ax
-    from parrot.platform.macos import input as mi
+    from parrot.backend.platform.base import InsertResult
+    from parrot.backend.platform.macos import ax
+    from parrot.backend.platform.macos import input as mi
     field = {"value": "All good here.", "selected": "All good here."}
     monkeypatch.setattr(ax, "trusted", lambda *a, **k: True)
     monkeypatch.setattr(ax, "focused_element", lambda pid=None: object())
@@ -96,7 +96,7 @@ def test_screen_permission_is_seen_live_not_only_at_startup(monkeypatch):
 
     import Quartz
 
-    from parrot.platform import macos
+    from parrot.backend.platform import macos
     monkeypatch.setattr(Quartz, "CGPreflightScreenCaptureAccess", lambda: False)
     mine, other = os.getpid(), os.getpid() + 1
     windows = [{"kCGWindowLayer": 0, "kCGWindowOwnerPID": mine, "kCGWindowName": "Parrot"},
@@ -113,7 +113,7 @@ def test_a_closed_mail_app_is_started_before_the_draft_is_opened(monkeypatch):
     import threading
 
     from parrot import qtutil
-    from parrot.platform import base, macos
+    from parrot.backend.platform import base, macos
     events = []
     monkeypatch.setattr(macos, "mail_handler", lambda: ("/System/Applications/Mail.app", "com.apple.mail", False))
     monkeypatch.setattr(macos, "finished_launching", lambda bid: events.append("ready?") or True)
@@ -135,7 +135,7 @@ def test_a_closed_mail_app_is_started_before_the_draft_is_opened(monkeypatch):
 
 
 def test_excel_block_address_and_applescript_literals():
-    from parrot.platform.macos.automation import _as_literal, block_address
+    from parrot.backend.platform.macos.automation import _as_literal, block_address
     rows = [["Month", "Units", "Revenue"], ["Jan", "120", "=B2*25"], ["Feb", "95", "=B3*25"]]
     assert block_address("A1", rows) == "A1:C3"
     assert block_address("$B$3", rows) == "B3:D5"

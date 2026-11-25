@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from parrot.integrations import sheets
+from parrot.backend.integrations import sheets
 
 SEL = "Month\tSales\r\nJanuary\t77\r\nFebruary\t35\r\nMarch\t56\r\nApril\t112\r\n"
 

@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import APP_NAME
+from parrot import APP_NAME
 
 log = logging.getLogger(__name__)
 
@@ -358,7 +358,7 @@ def migrate(settings: Store, personas: Store | None = None) -> None:
         d["desktop_parrot"] = True               # notch mode used to save "parrot off" when it hid the parrot
         d["settings_version"] = SETTINGS_VERSION
         changed = True
-    from .platform.hotkeys import HotkeyError, check_user_shortcut
+    from parrot.backend.platform.hotkeys import HotkeyError, check_user_shortcut
     for key, default in _default_hotkeys().items():
         try:
             check_user_shortcut(d.get(key) or "")
@@ -374,7 +374,7 @@ def migrate(settings: Store, personas: Store | None = None) -> None:
 
 def _migrate_personas(personas: Store) -> None:
     """Earlier personas listed Windows exe names; map them onto cross-platform app keys."""
-    from .apps import key_for_process
+    from parrot.apps import key_for_process
     items = personas.data.get("personas") or []
     for p in items:
         apps = []

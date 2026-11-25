@@ -84,7 +84,7 @@ def _keyring():
 
 
 def _file() -> Path:
-    from .config import data_dir
+    from parrot.config import data_dir
     return data_dir() / "keys.json"
 
 

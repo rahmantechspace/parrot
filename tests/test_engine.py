@@ -1,5 +1,5 @@
 from parrot import config
-from parrot.core import engine
+from parrot.backend.core import engine
 
 PERSONAS = config.DEFAULT_PERSONAS
 

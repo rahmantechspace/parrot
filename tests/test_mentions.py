@@ -5,9 +5,9 @@ import numpy as np
 import pytest
 
 from parrot.apps import AppContext
-from parrot.core import controller as core
-from parrot.core import engine
-from parrot.integrations import mentions
+from parrot.backend.core import controller as core
+from parrot.backend.core import engine
+from parrot.backend.integrations import mentions
 
 
 @pytest.mark.parametrize("said, text, names", [
@@ -117,7 +117,7 @@ def test_other_apps_type_the_words_as_said(ctrl, monkeypatch):
 
 
 def test_background_voices_quieter_than_the_user_are_dropped(audio_helpers):
-    from parrot.core.pipeline import LiveSession
+    from parrot.backend.voice.stt.pipeline import LiveSession
     heard = []
     live = LiveSession(lambda wav: heard.append(len(wav)) or "text")
     tone, silence = audio_helpers["tone"], audio_helpers["silence"]
@@ -129,7 +129,7 @@ def test_background_voices_quieter_than_the_user_are_dropped(audio_helpers):
 
 
 def test_stt_is_told_not_to_invent_background_speech():
-    from parrot.ai.gemini import STT_SYSTEM
+    from parrot.backend.ai.providers.gemini import STT_SYSTEM
     assert "other people talking in the background" in STT_SYSTEM
     assert "Never guess, invent" in STT_SYSTEM
 

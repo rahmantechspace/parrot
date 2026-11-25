@@ -9,7 +9,7 @@ import wave
 import numpy as np
 import pytest
 
-from parrot.voice import wakeword as ww
+from parrot.backend.voice import wakeword as ww
 
 FIX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "wake")
 

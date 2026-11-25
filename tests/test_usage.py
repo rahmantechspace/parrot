@@ -1,8 +1,8 @@
 """Token economics: what was spent, on which provider, and prices a provider knows better than the table."""
 from parrot import config
-from parrot.ai import usage as U
-from parrot.ai.base import Usage
-from parrot.ui.pages.usage import tokens
+from parrot.backend.ai import usage as U
+from parrot.backend.ai.providers.base import Usage
+from parrot.frontend.pages.usage import tokens
 
 
 def tracker(tmp_path):

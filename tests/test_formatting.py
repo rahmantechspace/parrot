@@ -4,8 +4,8 @@ import sys
 import pytest
 
 from parrot.apps import AppContext
-from parrot.core import richtext, workplace
-from parrot.integrations import mentions
+from parrot.backend.core import richtext, workplace
+from parrot.backend.integrations import mentions
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="Windows clipboard")
 
@@ -35,7 +35,7 @@ def test_cf_html_offsets_point_at_the_fragment():
 
 @windows_only
 def test_rich_editors_are_chromium_windows_only():
-    from parrot.platform.windows import input as winctx
+    from parrot.backend.platform.windows import input as winctx
     assert winctx._rich_editor("Chrome_WidgetWin_1")
     assert not winctx._rich_editor("_WwG")            # Word: plain text keeps its own styles
     assert not winctx._rich_editor("Edit")            # Notepad
@@ -78,7 +78,7 @@ def test_a_space_after_a_mention_chip_is_typed_not_pasted():
 
 @windows_only
 def test_clipboard_write_retries_when_the_source_app_is_still_busy(monkeypatch):
-    from parrot.platform.windows import input as winctx
+    from parrot.backend.platform.windows import input as winctx
     """Excel right after Ctrl+C: 'SetClipboardData: The handle is invalid' crashed a spreadsheet command."""
     calls = {"set": 0}
 
@@ -97,7 +97,7 @@ def test_clipboard_write_retries_when_the_source_app_is_still_busy(monkeypatch):
 
 @windows_only
 def test_clipboard_write_gives_up_quietly(monkeypatch):
-    from parrot.platform.windows import input as winctx
+    from parrot.backend.platform.windows import input as winctx
     class Clip:
         def OpenClipboard(self): pass
         def CloseClipboard(self): pass

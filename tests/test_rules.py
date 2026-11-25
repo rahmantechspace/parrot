@@ -3,7 +3,7 @@ import json
 import pytest
 
 from parrot.apps import AppContext
-from parrot.core import rules
+from parrot.backend.core import rules
 
 
 def A(proc, title=""):

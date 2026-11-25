@@ -1,5 +1,5 @@
 """Speech models read their instructions back on silence; that text must never reach the user's document."""
-from parrot.ai.base import strip_prompt_echo
+from parrot.backend.ai.providers.base import strip_prompt_echo
 
 HINT = ("The speaker speaks English, Telugu and Hindi (sometimes mixed in one sentence). They often mix "
         "languages in a single sentence. Transcribe exactly what is said; do not translate.")

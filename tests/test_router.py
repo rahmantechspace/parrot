@@ -2,7 +2,7 @@
 import pytest
 
 from parrot import config
-from parrot.ai.router import AIRouter
+from parrot.backend.ai.router import AIRouter
 
 
 @pytest.fixture
@@ -104,8 +104,8 @@ def test_a_pin_to_a_removed_provider_is_ignored(settings):
 
 
 def test_model_lists_are_remembered_between_runs(tmp_path, monkeypatch):
-    from parrot.ai import model_cache
-    from parrot.ai.base import ModelInfo
+    from parrot.backend.ai.models import model_cache
+    from parrot.backend.ai.providers.base import ModelInfo
     monkeypatch.setenv("PARROT_DATA_DIR", str(tmp_path))
     assert model_cache.stale("openai") and model_cache.get("openai") == []
     model_cache.save("openai", [ModelInfo("gpt-4.1", "GPT-4.1", frozenset({"polish", "command"})),
@@ -120,7 +120,7 @@ def test_model_lists_are_remembered_between_runs(tmp_path, monkeypatch):
 
 
 def test_model_lists_leave_out_models_that_cannot_write_text():
-    from parrot.ai.openai_compat import classify_model
+    from parrot.backend.ai.providers.openai_compat import classify_model
     for good in ("gpt-4.1-mini", "gpt-5-mini", "o4-mini", "llama-3.3-70b-versatile", "grok-4-fast-non-reasoning"):
         assert "polish" in classify_model(good), good
     for bad in ("gpt-realtime-mini", "gpt-audio", "gpt-4o-mini-search-preview", "sora-2", "gpt-5.1-codex",
@@ -143,8 +143,8 @@ def test_gemini_can_read_aloud_so_a_gemini_default_covers_every_job(settings, mo
 def test_gemini_speak_returns_the_audio_and_uses_a_gemini_voice(monkeypatch):
     import base64
 
-    from parrot.ai import gemini as g
-    from parrot.ai.catalog import SPECS, build
+    from parrot.backend.ai.models.catalog import SPECS, build
+    from parrot.backend.ai.providers import gemini as g
     sent = {}
 
     def fake_post(url, body, headers, provider, model, timeout):
@@ -163,7 +163,7 @@ def test_gemini_speak_returns_the_audio_and_uses_a_gemini_voice(monkeypatch):
 
 
 def test_voices_follow_the_provider():
-    from parrot.voice.audio_codec import voice_for, voices_for
+    from parrot.backend.voice.tts.audio_codec import voice_for, voices_for
     assert "Kore" in voices_for("gemini") and "alloy" in voices_for("openai")
     assert voice_for("gemini", "Puck") == "Puck" and voice_for("gemini", "nova") == "Zephyr"
     assert voice_for("openai", "alloy") == "alloy" and voice_for("openai", "Zephyr") == "nova"
@@ -171,8 +171,8 @@ def test_voices_follow_the_provider():
 
 
 def test_the_default_model_is_the_best_one_the_account_really_has(settings, tmp_path, monkeypatch):
-    from parrot.ai import model_cache
-    from parrot.ai.base import ModelInfo
+    from parrot.backend.ai.models import model_cache
+    from parrot.backend.ai.providers.base import ModelInfo
     monkeypatch.setenv("PARROT_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("GEMINI_API_KEY", "AIzaTestKey0000000000000000000000000000")
     settings.set("providers", {"gemini": {"enabled": True}})
@@ -187,9 +187,9 @@ def test_the_default_model_is_the_best_one_the_account_really_has(settings, tmp_
 
 def test_a_retired_model_is_remembered_and_never_used_again(settings, tmp_path, monkeypatch):
     """Gemini listed gemini-2.5-flash but answered 'no longer available': every job silently went to OpenAI."""
-    from parrot.ai import model_cache
-    from parrot.ai.errors import ModelError
-    from parrot.ai.router import Route
+    from parrot.backend.ai.models import model_cache
+    from parrot.backend.ai.router import Route
+    from parrot.backend.ai.transport.errors import ModelError
     monkeypatch.setenv("PARROT_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("GEMINI_API_KEY", "AIzaTestKey0000000000000000000000000000")
     settings.set("providers", {"gemini": {"enabled": True}, "openai": {"enabled": True}})
@@ -209,8 +209,8 @@ def test_a_retired_model_is_remembered_and_never_used_again(settings, tmp_path, 
 def test_a_rate_limit_rests_one_model_briefly_not_the_whole_provider(settings, monkeypatch):
     import types
 
-    from parrot.ai import http
-    from parrot.ai.errors import QuotaError, RateLimitError
+    from parrot.backend.ai.transport import http
+    from parrot.backend.ai.transport.errors import QuotaError, RateLimitError
     resp = types.SimpleNamespace(ok=False, status_code=429, text='{"error": {"message": "You exceeded your current '
                                  'quota, please check your plan and billing details.", "details": [{"retryDelay": "37s"}]}}')
     with pytest.raises(RateLimitError) as e:
@@ -231,7 +231,7 @@ def test_a_rate_limit_rests_one_model_briefly_not_the_whole_provider(settings, m
 
 
 def test_the_user_is_told_when_another_provider_steps_in(settings, monkeypatch):
-    from parrot.ai.errors import ModelError
+    from parrot.backend.ai.transport.errors import ModelError
     monkeypatch.setenv("GEMINI_API_KEY", "AIzaTestKey0000000000000000000000000000")
     settings.set("providers", {"gemini": {"enabled": True}, "openai": {"enabled": True}})
     settings.set("default_provider", "gemini")
@@ -248,13 +248,13 @@ def test_the_user_is_told_when_another_provider_steps_in(settings, monkeypatch):
         return Res()
 
     monkeypatch.setattr(r, "_attempt", attempt)
-    monkeypatch.setattr("parrot.ai.model_cache.mark_dead", lambda pid, model: None)
+    monkeypatch.setattr("parrot.backend.ai.models.model_cache.mark_dead", lambda pid, model: None)
     assert r.run("command", lambda p, m: None).text == "ok"
     assert told == [("command", "gemini", "openai")]
 
 
 def test_gemini_thinking_switch_matches_the_model_family():
-    from parrot.ai.gemini import GeminiProvider
+    from parrot.backend.ai.providers.gemini import GeminiProvider
     cfg = GeminiProvider._gen_config
     assert cfg("gemini-flash-lite-latest", 100, 0.1)["thinkingConfig"] == {"thinkingLevel": "minimal"}
     assert cfg("gemini-flash-latest", 100, 0.1)["thinkingConfig"] == {"thinkingLevel": "low"}
@@ -263,21 +263,21 @@ def test_gemini_thinking_switch_matches_the_model_family():
 
 
 def test_a_stuck_voice_is_given_up_on_quickly_for_short_text():
-    from parrot.ai.router import speak_timeout
+    from parrot.backend.ai.router import speak_timeout
     assert speak_timeout("Paris is the capital of France.") == 8      # was 30 s: the answer waited half a minute
     assert 15 < speak_timeout("x" * 300) < 20
     assert speak_timeout("x" * 5000) == 30
 
 
 def test_clean_up_defaults_to_each_providers_fast_model():
-    from parrot.ai.catalog import SPECS
+    from parrot.backend.ai.models.catalog import SPECS
     assert SPECS["anthropic"].defaults["polish"] == "claude-haiku-4-5"
     assert SPECS["anthropic"].defaults["command"] == "claude-opus-5-5"     # answers keep the most capable model
     assert SPECS["gemini"].defaults["polish"] == "gemini-flash-lite-latest"
 
 
 def test_the_stall_backup_stays_on_the_picked_provider(settings):
-    from parrot.ai.router import Route
+    from parrot.backend.ai.router import Route
     r = AIRouter(settings)
     routes = r.chain("command")
     assert routes[0].provider == "openai"

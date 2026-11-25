@@ -2,8 +2,8 @@ import threading
 
 import pytest
 
-from parrot.core import assistant
-from parrot.core.assistant import AssistantSession, classify_command, needs_selection
+from parrot.backend.core import assistant
+from parrot.backend.core.assistant import AssistantSession, classify_command, needs_selection
 
 # --------------------------------------------------------------------------- classify_command
 
@@ -214,7 +214,7 @@ def test_answer_is_tidied():
 
 def test_answers_come_back_in_the_language_of_the_question():
     """An English question was answered in Chinese: the prompt said "... not in English"."""
-    from parrot.core import assistant
+    from parrot.backend.core import assistant
     prompt = assistant.answer_system_prompt("Chrome", "")
     assert "not in English" not in prompt and "an English question gets an English answer" in prompt
     sent = {}
@@ -230,8 +230,8 @@ def test_answers_come_back_in_the_language_of_the_question():
 def test_screen_answers_come_back_in_the_language_of_the_question():
     """6 Oct: "what do you see on my screen, summarize it" (English) was answered in Telugu: the prompt said
     "not in English"."""
-    from parrot.core import screen
-    from parrot.core.assistant import _question_language
+    from parrot.backend.core.assistant import _question_language
+    from parrot.backend.vision import screen
     en = screen.screen_system_prompt("Teams", "", _question_language("What do you see on my screen? Can you summarize it?"))
     assert "The question is in English: answer in English" in en and "not in English" not in en
     hi = screen.screen_system_prompt("Teams", "", _question_language("मेरी स्क्रीन पर क्या है?"))

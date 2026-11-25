@@ -6,10 +6,11 @@ import types
 import pytest
 import requests
 
-from parrot.ai import catalog, http, model_cache
-from parrot.ai.base import Message
-from parrot.ai.errors import AIError, ModelError, RefusalError, RetryableError
-from parrot.ai.router import AIRouter, Route, _LiveText
+from parrot.backend.ai.models import catalog, model_cache
+from parrot.backend.ai.providers.base import Message
+from parrot.backend.ai.router import AIRouter, Route, _LiveText
+from parrot.backend.ai.transport import http
+from parrot.backend.ai.transport.errors import AIError, ModelError, RefusalError, RetryableError
 
 
 @pytest.fixture(autouse=True)
@@ -133,7 +134,7 @@ def test_gemini_refusing_mid_stream_is_a_refusal(monkeypatch):
 
 
 def test_a_provider_without_streaming_answers_in_one_piece():
-    from parrot.ai.base import ChatResult, Provider
+    from parrot.backend.ai.providers.base import ChatResult, Provider
 
     class Plain(Provider):
         def chat(self, model, system, messages, max_tokens=2000, timeout=45, job="command"):
@@ -162,7 +163,7 @@ def test_grok_transcribes_and_speaks_through_its_own_endpoints(monkeypatch):
     assert sent[1].url == "https://api.x.ai/v1/tts"
     assert sent[1].json == {"text": "Hi there", "voice_id": "eve", "language": "auto", "speed": 1.5,
                             "output_format": {"codec": "pcm", "sample_rate": 24000}}
-    from parrot.voice.audio_codec import decode_audio
+    from parrot.backend.voice.tts.audio_codec import decode_audio
     pcm, rate = decode_audio(audio, mime)
     assert rate == 24000 and pcm.size == 10
 
@@ -177,7 +178,7 @@ def test_grok_is_a_full_voice_provider_and_lists_its_speech_models(monkeypatch):
 
 
 def test_voices_carry_over_between_all_three_voice_providers():
-    from parrot.voice.audio_codec import voice_for, voices_for
+    from parrot.backend.voice.tts.audio_codec import voice_for, voices_for
     assert voices_for("xai") == ("eve", "ara", "rex", "sal", "leo")
     assert voice_for("xai", "rex") == "rex" and voice_for("xai", "onyx") == "rex"
     assert voice_for("xai", "Fenrir") == "rex"                     # Gemini's deep voice -> Grok's
@@ -194,7 +195,7 @@ def test_the_voice_providers_come_first():
 
 
 def test_speech_to_speech_models_are_not_offered_for_file_requests():
-    from parrot.ai.openai_compat import classify_model
+    from parrot.backend.ai.providers.openai_compat import classify_model
     for model in ("gpt-live-transcribe", "gpt-realtime-whisper", "gpt-realtime-2.1-mini"):
         assert classify_model(model) == frozenset(), model
     assert classify_model("gpt-transcribe") == {"stt"}
@@ -257,7 +258,7 @@ def test_a_streamed_answer_fails_over_like_any_other(monkeypatch):
             self.id = pid
 
         def chat_stream(self, model, system, messages, on_text, max_tokens, timeout, job):
-            from parrot.ai.base import ChatResult
+            from parrot.backend.ai.providers.base import ChatResult
             if self.id == "openai":
                 raise ModelError("retired", status=404, provider="openai", model=model)
             on_text("Hi")
@@ -271,7 +272,7 @@ def test_a_streamed_answer_fails_over_like_any_other(monkeypatch):
 
 # ----------------------------------------------------------------------------- the assistant and the card
 def test_the_assistant_shows_a_streamed_answer_as_it_will_finally_look():
-    from parrot.core.assistant import AssistantSession
+    from parrot.backend.core.assistant import AssistantSession
 
     class AI:
         def chat(self, model, system, user, max_tokens=700, timeout=30.0, on_text=None):
@@ -287,7 +288,7 @@ def test_the_card_grows_with_the_answer_and_then_gets_its_buttons(qapp):
     from PySide6.QtCore import QPoint
     from PySide6.QtWidgets import QPushButton
 
-    from parrot.ui.answercard import AnswerCard
+    from parrot.frontend.answercard import AnswerCard
     app = types.SimpleNamespace(controller=types.SimpleNamespace(stop_speaking=lambda: None))
     c = AnswerCard(app)
     c.set_anchor(QPoint(300, 300), "left")

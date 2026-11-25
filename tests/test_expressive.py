@@ -4,9 +4,9 @@ import random
 import numpy as np
 import pytest
 
-from parrot.core import audio
-from parrot.core import controller as core
-from parrot.core import expressive as ex
+from parrot.backend.core import controller as core
+from parrot.backend.voice.stt import audio
+from parrot.backend.voice.tts import expressive as ex
 
 TOUCHES = ("Hmm...", "Okay, so...", "Let me see...", "Right,", "Umm...", "Haha,", "Aww,", "Oh,", "Hey!", "Oops...")
 

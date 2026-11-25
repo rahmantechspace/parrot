@@ -15,13 +15,13 @@ from parrot import __version__                              # noqa: E402
 IS_MAC = sys.platform == "darwin"
 IS_WIN = sys.platform == "win32"
 
-_other_os = "parrot.platform.windows" if IS_MAC else "parrot.platform.macos"
+_other_os = "parrot.backend.platform.windows" if IS_MAC else "parrot.backend.platform.macos"
 hidden = collect_submodules("parrot", filter=lambda m: not m.startswith(_other_os)) + ["keyring.backends.macOS" if IS_MAC else "keyring.backends.Windows"]
 if IS_WIN:
     hidden += collect_submodules("comtypes") + ["win32timezone", "pythoncom", "pywintypes"]
 if IS_MAC:
     hidden += ["AppKit", "Quartz", "ApplicationServices", "AVFoundation", "objc"]
-# An extension package (parrot_ext, see ai/catalog.py) to bundle: the folder that contains it
+# An extension package (parrot_ext, see backend/ai/models/catalog.py) to bundle: the folder that contains it
 pathex = [str(SRC)]
 EXT = os.environ.get("PARROT_EXT_SRC")
 if EXT:

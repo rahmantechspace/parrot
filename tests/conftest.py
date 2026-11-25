@@ -48,7 +48,7 @@ def _no_real_keys(monkeypatch):
         import Quartz
         monkeypatch.setattr(Quartz, "CGEventPost", lambda *a, **k: None)
     elif sys.platform == "win32":
-        from parrot.platform.windows import input as win_input
+        from parrot.backend.platform.windows import input as win_input
         monkeypatch.setattr(win_input, "_send", lambda inputs: True)
 
 
@@ -73,8 +73,8 @@ def ctrl(tmp_path, monkeypatch):
     sys.path.insert(0, os.path.dirname(__file__))
     from fakes import FakePlatform, FakeRecorder, FakeRouter, RecordingUI
     from parrot import config
-    from parrot.core import controller as core
-    from parrot.core import rules as app_rules
+    from parrot.backend.core import controller as core
+    from parrot.backend.core import rules as app_rules
     paths = config.Paths(tmp_path)
     settings, personas, memory, history = config.load_all(paths)
     settings.data["onboarded"] = True

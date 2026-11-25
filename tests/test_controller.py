@@ -9,8 +9,8 @@ import pytest
 from fakes import wait_for
 from parrot import config
 from parrot.apps import AppContext
-from parrot.core import controller as core
-from parrot.platform.base import InsertResult
+from parrot.backend.core import controller as core
+from parrot.backend.platform.base import InsertResult
 
 
 @pytest.fixture
@@ -420,7 +420,7 @@ def test_screen_is_used_when_vision_is_on(ctrl):
 
 
 def test_spreadsheet_command_fills_cells(ctrl, monkeypatch):
-    from parrot.integrations import sheets
+    from parrot.backend.integrations import sheets
     ctrl.plat.selected = "Month\tSales\r\nJan\t2\r\n"
     plan = sheets.SheetPlan(rows=[["Month", "Sales", "Double"], ["Jan", "2", "4"]], summary="Added column C", ok=True)
     monkeypatch.setattr(core.sheets, "plan_sheet_action", lambda *a, **k: plan)
@@ -455,7 +455,7 @@ class FakeExcel:
 def test_excel_gets_the_block_written_into_its_cells_not_pasted(ctrl, monkeypatch):
     """The data was read from B3; the result must land at B3 whatever the user clicked meanwhile (the paste
     path once wiped a sheet because the selection had moved during the 30 s the model took)."""
-    from parrot.integrations import sheets
+    from parrot.backend.integrations import sheets
     xl = FakeExcel()
     monkeypatch.setattr(ctrl.plat, "excel", lambda: xl)
     rows = [["Month", "Units", "Double"], ["Jan", "2", "=B4*2"], ["Feb", "3", "=B5*2"]]
@@ -467,7 +467,7 @@ def test_excel_gets_the_block_written_into_its_cells_not_pasted(ctrl, monkeypatc
 
 
 def test_excel_patches_are_written_at_their_own_addresses(ctrl, monkeypatch):
-    from parrot.integrations import sheets
+    from parrot.backend.integrations import sheets
     xl = FakeExcel()
     xl.tsv = "\r\n".join("\t".join(str(c) for c in (i, i * 2)) for i in range(120)) + "\r\n"   # a big block
     monkeypatch.setattr(ctrl.plat, "excel", lambda: xl)
@@ -480,7 +480,7 @@ def test_excel_patches_are_written_at_their_own_addresses(ctrl, monkeypatch):
 
 
 def test_without_a_direct_write_excel_falls_back_to_pasting_over_the_selection(ctrl, monkeypatch):
-    from parrot.integrations import sheets
+    from parrot.backend.integrations import sheets
     xl = FakeExcel(can_write=False)
     monkeypatch.setattr(ctrl.plat, "excel", lambda: xl)
     rows = [["Month", "Units"], ["Jan", "2"], ["Feb", "3"]]
@@ -536,7 +536,7 @@ def test_follow_up_continues_the_conversation(ctrl, monkeypatch):
 
 # ------------------------------------------------------------ learning
 def test_auto_learn_picks_up_a_corrected_name():
-    from parrot.core.controller import edited_version
+    from parrot.backend.core.controller import edited_version
     assert edited_version("I will send the report to Siobhan tomorrow",
                           "Hi team, I will send the report to Shivaun tomorrow. Thanks") == \
         "I will send the report to Shivaun tomorrow."
@@ -561,10 +561,11 @@ def test_no_dashes_in_any_message_parrot_shows():
     import pathlib
     import re
     root = pathlib.Path(__file__).resolve().parents[1] / "src" / "parrot"
-    files = list((root / "ui").rglob("*.py")) + [root / "app.py", root / "core" / "controller.py",
-                                                  root / "ai" / "catalog.py", root / "ai" / "http.py",
-                                                  root / "ai" / "router.py", root / "ai" / "anthropic_provider.py",
-                                                  root / "ai" / "gemini.py", root / "core" / "quick.py"]
+    back = root / "backend"
+    files = [*(root / "frontend").rglob("*.py"), root / "app.py", back / "core" / "controller.py",
+             back / "core" / "quick.py", back / "ai" / "router.py", back / "ai" / "models" / "catalog.py",
+             back / "ai" / "transport" / "http.py", back / "ai" / "providers" / "anthropic_provider.py",
+             back / "ai" / "providers" / "gemini.py"]
     offenders = []
     for f in files:
         for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
@@ -584,7 +585,7 @@ def test_microphone_is_closed_unless_hey_parrot_is_on():
 # ----------------------------------------------------------------------------- learning from edits must be safe
 def test_text_glued_to_the_insertion_is_never_learned_as_a_correction():
     """Dictating right after "...Third line." once taught Parrot "The -> line.The" and broke every 'the'."""
-    from parrot.core import engine
+    from parrot.backend.core import engine
     assert not engine.plausible_correction("The", "line.The")
     assert not engine.plausible_correction("the", "teh")            # everyday words are never rewritten
     assert not engine.plausible_correction("to", "two")
@@ -662,7 +663,7 @@ def test_newer_browsers_are_known_as_browsers():
 
 
 def test_daily_usage_note_is_shown_once_a_day_and_only_after_real_use(tmp_path):
-    from parrot.ai.usage import UsageTracker
+    from parrot.backend.ai.usage import UsageTracker
     now = {"t": time.time()}
     s = config.Store(tmp_path / "s.json", config.DEFAULT_SETTINGS)
     u = UsageTracker(s, tmp_path / "usage.json", clock=lambda: now["t"])
@@ -759,7 +760,7 @@ def test_early_clean_up_is_dropped_when_the_user_keeps_talking(ctrl, monkeypatch
 
 
 def test_new_line_in_a_terminal_presses_nothing_and_says_why(ctrl):
-    from parrot.core import actions
+    from parrot.backend.core import actions
     term = app("windowsterminal.exe")
     ctrl._voice_action(actions.parse_action("new line"), "new line", term, 0.5, time.perf_counter())
     assert ctrl.plat.keys == []                               # Enter would have run the half-typed command

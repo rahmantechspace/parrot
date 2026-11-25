@@ -10,9 +10,9 @@ import numpy as np
 import pytest
 
 from parrot.apps import AppContext
-from parrot.core import actions, assistant, engine, lang
-from parrot.voice import audio_codec as tts_cloud
-from parrot.voice import speech_text as voice
+from parrot.backend.core import actions, assistant, engine, lang
+from parrot.backend.voice.tts import audio_codec as tts_cloud
+from parrot.backend.voice.tts import speech_text as voice
 
 # --------------------------------------------------------------------------- lang.detect
 
@@ -145,7 +145,7 @@ def test_no_wake_phrase(text):
 
 
 def test_wake_is_superset_of_core():
-    from parrot.core import controller as core
+    from parrot.backend.core import controller as core
     for t in ["Hey Parrot, make this formal", "ok parrot", "hi pirate do it", "Hello, Parrot! what's up",
               "hey parrot"]:
         assert lang.split_wake_phrase(t) == core.split_wake_phrase(t)
@@ -360,8 +360,8 @@ def test_action_english_unchanged():
 
 
 # --------------------------------------------------------------------------- read aloud
-from parrot.platform.base import Platform, SystemVoice  # noqa: E402
-from parrot.voice.speaker import Speaker  # noqa: E402
+from parrot.backend.platform.base import Platform, SystemVoice  # noqa: E402
+from parrot.backend.voice.tts.speaker import Speaker  # noqa: E402
 
 EN = SystemVoice(id="en-zira", name="Zira", language="en", quality=10)
 DE = SystemVoice(id="de-katja", name="Katja", language="de", quality=10)
@@ -446,7 +446,7 @@ def test_voice_routing_romanized_hinglish_uses_an_english_voice_without_cloud():
 # --------------------------------------------------------------------------- code-switching (rules)
 
 def test_code_switching_default_romanizes_hindi_telugu_tamil(tmp_path):
-    from parrot.core import rules
+    from parrot.backend.core import rules
     r = rules.AppRules(tmp_path / "rules.json")
     assert r.code_switching_mode == "default" and r.code_switching == "romanized"
     for code in ("hi", "te", "ta"):
@@ -463,7 +463,7 @@ def test_code_switching_default_romanizes_hindi_telugu_tamil(tmp_path):
 
 
 def test_old_rules_file_without_explicit_flag_is_default(tmp_path):
-    from parrot.core import rules
+    from parrot.backend.core import rules
     p = tmp_path / "rules.json"
     p.write_text('{"apps": {}, "code_switching": "native"}', encoding="utf-8")
     assert rules.AppRules(p).code_switching_mode == "default"
