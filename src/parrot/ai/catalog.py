@@ -12,7 +12,7 @@ from collections.abc import Callable
 
 from .base import COMMAND, POLISH, STT, TTS, VISION, Provider, ProviderSpec
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 _ALL_TEXT = frozenset({POLISH, COMMAND, VISION})
 
@@ -24,30 +24,6 @@ def _spec(**kw) -> None:
     s = ProviderSpec(**kw)
     SPECS[s.id] = s
 
-
-_spec(id="openai", name="OpenAI", kind="openai", base_url="https://api.openai.com/v1",
-      tagline="Accurate speech-to-text, great writing and natural voices. The all-rounder.",
-      badge="All-in-one", key_url="https://platform.openai.com/api-keys", key_hint="sk-…",
-      key_prefixes=("sk-proj-", "sk-svcacct-", "sk-admin-", "sk-"),
-      jobs=frozenset({STT, POLISH, COMMAND, VISION, TTS}),
-      defaults={STT: "gpt-4o-mini-transcribe", POLISH: "gpt-4.1-mini", COMMAND: "gpt-4.1",
-                VISION: "gpt-4.1-mini", TTS: "gpt-4o-mini-tts"},
-      suggestions={STT: ["gpt-4o-mini-transcribe", "gpt-4o-transcribe", "whisper-1"],
-                   POLISH: ["gpt-4.1-mini", "gpt-4.1-nano", "gpt-4o-mini", "gpt-5-mini"],
-                   COMMAND: ["gpt-4.1", "gpt-5", "gpt-5-mini", "gpt-4.1-mini"],
-                   VISION: ["gpt-4.1-mini", "gpt-4.1", "gpt-5-mini"],
-                   TTS: ["gpt-4o-mini-tts", "tts-1", "tts-1-hd"]})
-
-_spec(id="anthropic", name="Anthropic Claude", kind="anthropic", base_url="https://api.anthropic.com",
-      tagline="Claude: careful, natural writing and excellent answers and screen understanding.",
-      badge="Best writing", key_url="https://console.anthropic.com/settings/keys", key_hint="sk-ant-…",
-      key_prefixes=("sk-ant-",), jobs=_ALL_TEXT,
-      # Clean-up is a short job someone is waiting on: the small fast model. Commands, answers and screen
-      # questions keep the most capable one.
-      defaults={POLISH: "claude-haiku-4-5", COMMAND: "claude-opus-5-5", VISION: "claude-opus-5-5"},
-      suggestions={POLISH: ["claude-haiku-4-5", "claude-sonnet-5-5", "claude-opus-5-5"],
-                   COMMAND: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-4-5"],
-                   VISION: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-4-5"]})
 
 _spec(id="gemini", name="Google Gemini", kind="gemini", base_url="https://generativelanguage.googleapis.com/v1beta",
       tagline="Fast and multilingual. Best at keeping mixed languages (Hinglish, Tenglish…) as spoken.",
@@ -69,6 +45,45 @@ _spec(id="gemini", name="Google Gemini", kind="gemini", base_url="https://genera
                    TTS: ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview",
                          "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"]})
 
+_spec(id="openai", name="OpenAI", kind="openai", base_url="https://api.openai.com/v1",
+      tagline="Accurate speech-to-text, great writing and natural voices. The all-rounder.",
+      badge="All-in-one", key_url="https://platform.openai.com/api-keys", key_hint="sk-…",
+      key_prefixes=("sk-proj-", "sk-svcacct-", "sk-admin-", "sk-"),
+      jobs=frozenset({STT, POLISH, COMMAND, VISION, TTS}),
+      # Lists are best first; Parrot uses the first one the account really has. The older names stay at the
+      # end until OpenAI switches them off (gpt-4.1 family: 14 Jan 2027; gpt-4o transcribe: 26 Feb 2027; the
+      # /audio/speech voices: 6 Jan 2027), so an account that still has only those keeps working.
+      defaults={STT: "gpt-transcribe", POLISH: "gpt-6-luna", COMMAND: "gpt-5.6-terra",
+                VISION: "gpt-6-luna", TTS: "gpt-4o-mini-tts"},
+      suggestions={STT: ["gpt-transcribe", "gpt-4o-mini-transcribe", "gpt-4o-transcribe"],
+                   POLISH: ["gpt-6-luna", "gpt-5.6-luna", "gpt-4.1-mini"],
+                   COMMAND: ["gpt-6.1-terra", "gpt-5.6-terra", "gpt-6-luna", "gpt-4.1"],
+                   VISION: ["gpt-6-luna", "gpt-5.6-luna", "gpt-4.1-mini"],
+                   TTS: ["gpt-4o-mini-tts", "tts-1"]})
+
+_spec(id="xai", name="xAI Grok", kind="xai", base_url="https://api.x.ai/v1",
+      tagline="Grok: quick answers, image understanding, speech-to-text and natural voices.",
+      badge="Voice", key_url="https://console.x.ai/", key_hint="xai-…", key_prefixes=("xai-",),
+      jobs=frozenset({STT, POLISH, COMMAND, VISION, TTS}),
+      defaults={STT: "grok-voice-transcribe-2.0", POLISH: "grok-4-fast-non-reasoning",
+                COMMAND: "grok-4-fast-non-reasoning", VISION: "grok-4-fast-non-reasoning", TTS: "grok-tts"},
+      suggestions={STT: ["grok-voice-transcribe-2.0"],
+                   POLISH: ["grok-4-fast-non-reasoning", "grok-3-mini"],
+                   COMMAND: ["grok-4-fast-non-reasoning", "grok-4-fast-reasoning", "grok-4"],
+                   VISION: ["grok-4-fast-non-reasoning", "grok-4"],
+                   TTS: ["grok-tts"]})
+
+_spec(id="anthropic", name="Anthropic Claude", kind="anthropic", base_url="https://api.anthropic.com",
+      tagline="Claude: careful, natural writing and excellent answers and screen understanding.",
+      badge="Best writing", key_url="https://console.anthropic.com/settings/keys", key_hint="sk-ant-…",
+      key_prefixes=("sk-ant-",), jobs=_ALL_TEXT,
+      # Clean-up is a short job someone is waiting on: the small fast model. Commands, answers and screen
+      # questions keep the most capable one.
+      defaults={POLISH: "claude-haiku-4-5", COMMAND: "claude-opus-5-5", VISION: "claude-opus-5-5"},
+      suggestions={POLISH: ["claude-haiku-4-5", "claude-sonnet-5-5", "claude-opus-5-5"],
+                   COMMAND: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-4-5"],
+                   VISION: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-4-5"]})
+
 _spec(id="groq", name="Groq", kind="openai", base_url="https://api.groq.com/openai/v1",
       tagline="Blazing fast Whisper speech-to-text and open models. Text appears almost instantly.",
       badge="Fastest", key_url="https://console.groq.com/keys", key_hint="gsk_…", key_prefixes=("gsk_",),
@@ -79,16 +94,6 @@ _spec(id="groq", name="Groq", kind="openai", base_url="https://api.groq.com/open
                    POLISH: ["llama-3.3-70b-versatile", "openai/gpt-oss-20b", "llama-3.1-8b-instant"],
                    COMMAND: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"],
                    VISION: ["meta-llama/llama-4-scout-17b-16e-instruct"]})
-
-_spec(id="xai", name="xAI Grok", kind="openai", base_url="https://api.x.ai/v1",
-      tagline="Grok models: quick, witty and strong at reasoning, with image understanding.",
-      badge="Grok", key_url="https://console.x.ai/", key_hint="xai-…", key_prefixes=("xai-",),
-      jobs=_ALL_TEXT,
-      defaults={POLISH: "grok-4-fast-non-reasoning", COMMAND: "grok-4-fast-non-reasoning",
-                VISION: "grok-4-fast-non-reasoning"},
-      suggestions={POLISH: ["grok-4-fast-non-reasoning", "grok-3-mini"],
-                   COMMAND: ["grok-4-fast-non-reasoning", "grok-4-fast-reasoning", "grok-4"],
-                   VISION: ["grok-4-fast-non-reasoning", "grok-4"]})
 
 _spec(id="openrouter", name="OpenRouter", kind="openai", base_url="https://openrouter.ai/api/v1",
       tagline="One key for hundreds of models from every lab. Switch any time.",
@@ -141,12 +146,14 @@ _spec(id="local", name="Offline speech-to-text", kind="local",
       badge="Offline", needs_key=False, local=True, jobs=frozenset({STT}),
       defaults={STT: "small"}, suggestions={STT: ["base", "small", "large-v3-turbo"]})
 
-# Automatic routing order (most popular first); mutable so an extension can put its provider first
-ORDER = ["openai", "anthropic", "gemini", "groq", "xai", "openrouter", "mistral", "deepseek", "ollama",
+# Automatic routing order. Gemini, OpenAI and Grok lead: each does speech-to-text, writing, screen questions
+# and read-aloud with one key, so a single sign-up covers everything Parrot does. Mutable, so an extension can
+# put its provider first.
+ORDER = ["gemini", "openai", "xai", "anthropic", "groq", "openrouter", "mistral", "deepseek", "ollama",
          "lmstudio", "azure", "custom", "local"]
 # Providers offered in onboarding, and the groups on the AI providers page
-ONBOARDING = ["openai", "anthropic", "gemini", "groq", "xai", "openrouter", "mistral", "ollama", "custom"]
-GROUPS = {"main": ["openai", "anthropic", "gemini", "groq", "xai", "openrouter"],
+ONBOARDING = ["gemini", "openai", "xai", "anthropic", "groq", "openrouter", "mistral", "ollama", "custom"]
+GROUPS = {"main": ["gemini", "openai", "xai", "anthropic", "groq", "openrouter"],
           "more": ["mistral", "deepseek", "azure", "custom"],
           "local": ["ollama", "lmstudio"]}
 
@@ -181,9 +188,11 @@ def build(spec: ProviderSpec, api_key: str | None, base_url: str | None = None) 
     if spec.kind == "local":
         from .local_whisper import LocalWhisperProvider
         return LocalWhisperProvider(spec, api_key, base_url)
+    if spec.kind == "xai":
+        from .xai import XaiProvider
+        return XaiProvider(spec, api_key, base_url)
     from .openai_compat import OpenAICompatProvider
     return OpenAICompatProvider(spec, api_key, base_url)
-
 
 
 # --------------------------------------------------------------------------- extensions

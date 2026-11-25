@@ -88,6 +88,19 @@ class AnswerCard(FloatingWindow):
         if self.state == "thinking" and hasattr(self, "_status_lbl"):
             self._status_lbl.setText(text)
 
+    def show_writing(self, text: str):
+        """The answer so far, while it is still being written: the text grows in place (no buttons yet)."""
+        text = (text or "").strip()
+        if not text or self.state not in ("thinking", "writing"):
+            return
+        self.answer, self.kind = text, "answer"
+        if self.state == "writing":
+            self._fill(self._view)
+            self._layout_and_show()
+        else:
+            self.state = "writing"
+            self._rebuild()
+
     def show_answer(self, text: str, kind: str = "answer"):
         self.state, self.answer, self.kind = "answer", (text or "").strip(), kind
         self._rebuild()
@@ -152,24 +165,12 @@ class AnswerCard(FloatingWindow):
             m.setStyleSheet(f"color: {c.text}; font-size: 13px;")
             self.lay.addWidget(m)
         else:
-            view = QTextBrowser()
-            view.setOpenExternalLinks(True)
-            view.setFrameShape(QTextBrowser.Shape.NoFrame)
-            view.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            view.setStyleSheet(f"QTextBrowser {{ background: transparent; border: none; padding: 0; "
-                               f"color: {c.text}; font-size: 13.5px; }}")
-            view.document().setDefaultStyleSheet(
-                f"p, li {{ line-height: 145%; }} strong {{ color: {c.text}; }} code {{ background: {c.surface2}; }} "
-                f"a {{ color: {c.accent}; }}")
-            view.setMarkdown(self.answer)
-            style_code(view.document(), c.surface2)
-            view.document().setIndentWidth(16)
-            view.document().setTextWidth(self.WIDTH - 36)
-            h = int(view.document().size().height()) + 8
-            view.setFixedHeight(min(self.MAX_BODY, max(24, h)))
-            view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded if h > self.MAX_BODY
-                                            else Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-            self.lay.addWidget(view)
+            self._view = self._text_view()
+            self._fill(self._view)
+            self.lay.addWidget(self._view)
+            if self.state == "writing":
+                self._layout_and_show()
+                return
             foot = QHBoxLayout()
             foot.setSpacing(6)
             foot.addWidget(self._btn("Copy", "copy", "secondary", self._copy))
@@ -181,6 +182,34 @@ class AnswerCard(FloatingWindow):
             foot.addWidget(self._btn("Follow up", "mic", "ghost", self._follow_up))
             self.lay.addLayout(foot)
         self._layout_and_show()
+
+    def _text_view(self) -> QTextBrowser:
+        c = p()
+        view = QTextBrowser()
+        view.setOpenExternalLinks(True)
+        view.setFrameShape(QTextBrowser.Shape.NoFrame)
+        view.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        view.setStyleSheet(f"QTextBrowser {{ background: transparent; border: none; padding: 0; "
+                           f"color: {c.text}; font-size: 13.5px; }}")
+        view.document().setDefaultStyleSheet(
+            f"p, li {{ line-height: 145%; }} strong {{ color: {c.text}; }} code {{ background: {c.surface2}; }} "
+            f"a {{ color: {c.accent}; }}")
+        return view
+
+    def _fill(self, view: QTextBrowser) -> None:
+        """Put the current answer into the view and size it to the text (scrolling once it is taller than the
+        card allows; while writing, the newest lines stay in sight)."""
+        view.setMarkdown(self.answer)
+        style_code(view.document(), p().surface2)
+        view.document().setIndentWidth(16)
+        view.document().setTextWidth(self.WIDTH - 36)
+        h = int(view.document().size().height()) + 8
+        view.setFixedHeight(min(self.MAX_BODY, max(24, h)))
+        view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded if h > self.MAX_BODY
+                                        else Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        if self.state == "writing" and h > self.MAX_BODY:
+            bar = view.verticalScrollBar()
+            bar.setValue(bar.maximum())
 
     def _btn(self, text, icon_name, kind, fn):
         c = p()

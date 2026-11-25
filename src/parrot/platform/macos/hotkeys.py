@@ -17,7 +17,7 @@ from ...qtutil import call_on_main
 from ..base import HotkeyBackend
 from ..hotkeys import HotkeyError, format_combo, parse_combo
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 _carbon = ctypes.cdll.LoadLibrary("/System/Library/Frameworks/Carbon.framework/Carbon")
 

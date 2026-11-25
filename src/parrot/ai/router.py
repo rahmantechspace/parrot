@@ -38,7 +38,7 @@ from .errors import (
     is_model_problem,
 )
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 BENCH_S = 10 * 60           # a failing model is skipped this long
 QUOTA_BENCH_S = 60 * 60     # an account out of credit: the whole provider is skipped this long
@@ -76,6 +76,49 @@ class _StallFailed(Exception):
     def __init__(self, error: Exception, asked: set):
         super().__init__(str(error))
         self.error, self.asked = error, asked
+
+
+class _LiveText:
+    """Hands an answer to the caller while it is being written: `on_text(everything so far)`.
+
+    Several attempts can write during one request (a retry, the next route after a failure, two routes racing
+    when the first stalls). Only one of them is shown at a time: the first to write holds the stream until it
+    fails, and each attempt reports its own text from the start, so what the user sees is always one coherent
+    answer. Once the request is over nothing more is delivered."""
+
+    def __init__(self, on_text: Callable[[str], None]):
+        self._on_text = on_text
+        self._lock = threading.Lock()
+        self._holder: object | None = None
+        self._closed = False
+
+    def attempt(self, call: Callable[[Callable[[str], None]], ChatResult]) -> ChatResult:
+        """Run one attempt: `call(write)` asks the provider, which passes each new piece to `write`."""
+        me, pieces = object(), []
+
+        def write(piece: str) -> None:
+            pieces.append(piece)
+            with self._lock:
+                if self._closed:
+                    return
+                if self._holder is None:
+                    self._holder = me
+                if self._holder is not me:
+                    return
+                text = "".join(pieces)
+            self._on_text(text)
+
+        try:
+            return call(write)
+        except BaseException:
+            with self._lock:
+                if self._holder is me:
+                    self._holder = None                    # the next attempt starts the answer again
+            raise
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
 
 
 class AIRouter:
@@ -377,12 +420,21 @@ class AIRouter:
         return self.run(STT, lambda p, m: p.transcribe(wav, m, language_hint, code, timeout)).text
 
     def chat(self, job: str, system: str, user: str, max_tokens: int = 2000, timeout: float = 45,
-             history: list | None = None, image: bytes | None = None) -> str:
+             history: list | None = None, image: bytes | None = None,
+             on_text: Callable[[str], None] | None = None) -> str:
+        """Ask for an answer. With `on_text`, the answer is also handed over while it is being written, as
+        `on_text(everything so far)`: the first words can be on screen long before the last."""
         msgs = [Message(h["role"], h["content"]) for h in history or []
                 if h.get("role") in ("user", "assistant") and h.get("content")]
         msgs.append(Message("user", user, image))
-        res = self.run(job, lambda p, m: p.chat(m, system, msgs, max_tokens, timeout, job))
-        return res.text
+        if on_text is None:
+            return self.run(job, lambda p, m: p.chat(m, system, msgs, max_tokens, timeout, job)).text
+        live = _LiveText(on_text)
+        try:
+            return self.run(job, lambda p, m: live.attempt(
+                lambda write: p.chat_stream(m, system, msgs, write, max_tokens, timeout, job))).text
+        finally:
+            live.close()
 
     def chat_hedged(self, job: str, system: str, user: str, max_tokens: int = 2000, timeout: float = 25,
                     hedge: bool = True) -> tuple[str, str]:

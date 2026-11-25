@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlencode
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 MAX_URL = 7000                 # browsers and GitHub accept ~8 KB; keep the pre-filled issue comfortably under
 LOG_LINES = 40

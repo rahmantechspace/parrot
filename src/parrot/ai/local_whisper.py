@@ -16,7 +16,7 @@ import numpy as np
 from .base import STT, ChatResult, ModelInfo, Provider, Usage, strip_prompt_echo
 from .errors import AIError
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 MODELS = {"base": "Fast · 150 MB", "small": "Balanced · 500 MB", "large-v3-turbo": "Most accurate · 1.6 GB"}
 

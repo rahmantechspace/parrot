@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 # Jobs Parrot routes to models
@@ -54,7 +55,7 @@ class ProviderSpec:
     id: str
     name: str
     tagline: str
-    kind: str                           # "openai" | "anthropic" | "gemini" | "local"
+    kind: str                           # "openai" | "xai" | "anthropic" | "gemini" | "local"
     base_url: str = ""
     key_url: str = ""                   # where to get a key
     key_hint: str = ""                  # placeholder in the key field
@@ -88,6 +89,15 @@ class Provider:
     def chat(self, model: str, system: str, messages: list[Message], max_tokens: int = 2000,
              timeout: float = 45, job: str = COMMAND) -> ChatResult:
         raise NotImplementedError
+
+    def chat_stream(self, model: str, system: str, messages: list[Message], on_text: Callable[[str], None],
+                    max_tokens: int = 2000, timeout: float = 45, job: str = COMMAND) -> ChatResult:
+        """`chat`, handing each piece of the answer to `on_text` as it is written. Returns the whole answer.
+        A provider without streaming answers in one piece."""
+        res = self.chat(model, system, messages, max_tokens, timeout, job)
+        if res.text:
+            on_text(res.text)
+        return res
 
     def transcribe(self, wav: bytes, model: str, language_hint: str | None = None,
                    language_code: str | None = None, timeout: float = 30) -> ChatResult:

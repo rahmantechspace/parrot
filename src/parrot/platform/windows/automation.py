@@ -12,8 +12,9 @@ import time
 
 from ...integrations.mentions import best_match, candidate_name
 from ...integrations.sheets import cell_str, to_tsv
+from ...logs import said
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 
 class UiaPicker:
@@ -79,11 +80,11 @@ class UiaPicker:
                 last_ids, stable_since = ids, time.time()
             time.sleep(0.1)
         if not fresh:
-            log.info("mentions: no suggestions appeared for %r", name)
+            log.info("mentions: no suggestions appeared for %s", said(name))
             return False
         i = best_match(name, [nm for _, nm, _ in fresh])
         if i is None:
-            log.info("mentions: %d suggestion(s), none clearly %r - left for the user to pick", len(fresh), name)
+            log.info("mentions: %d suggestion(s), none clearly %s - left for the user to pick", len(fresh), said(name))
             return False
         rid, label, el = fresh[i]
         if not self._select(el, label):
@@ -111,7 +112,7 @@ class UiaPicker:
                 pat = el.GetCurrentPattern(pid)
                 if pat:
                     getattr(pat.QueryInterface(iface), call)()
-                    log.info("mentions: picked %r via %s", candidate_name(label)[:40], call)
+                    log.info("mentions: picked %s via %s", said(candidate_name(label), 40), call)
                     return True
             except Exception:
                 continue

@@ -48,7 +48,7 @@ def local_identity() -> str | None:
     try:
         out = subprocess.run(["security", "find-identity", "-v", "-p", "codesigning"], capture_output=True, text=True,
                              timeout=10).stdout
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
     return "Parrot Developer" if '"Parrot Developer"' in out else None
 

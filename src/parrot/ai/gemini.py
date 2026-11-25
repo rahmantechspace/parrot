@@ -39,26 +39,35 @@ class GeminiProvider(Provider):
             cfg["thinkingConfig"] = {"thinkingLevel": "low"}
         return cfg
 
-    def _generate(self, model: str, body: dict, timeout: float) -> ChatResult:
-        url = f"{self.base_url}/models/{model}:generateContent"
-        # the thinking switch is optional: a model that rejects it is asked again without it, and remembered
-        data = adapt.send(lambda b: http.post_json(url, b, self._headers(), self.id, model, timeout), body,
-                          ["generationConfig.thinkingConfig"], self.id, model)
+    _KNOBS = ["generationConfig.thinkingConfig"]     # optional: a model that rejects it is asked again without
+
+    def _refused(self, data: dict) -> bool:
         cands = data.get("candidates") or []
         if not cands:
-            block = (data.get("promptFeedback") or {}).get("blockReason")
-            if block:
-                raise RefusalError("Gemini declined that request.", provider=self.id, model=model)
-            return ChatResult(text="", model=model, provider=self.id)
-        parts = ((cands[0].get("content") or {}).get("parts")) or []
-        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought"))
-        if not text and cands[0].get("finishReason") in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST"):
-            raise RefusalError("Gemini declined that request.", provider=self.id, model=model)
-        u = data.get("usageMetadata") or {}
-        return ChatResult(text=text.strip(), model=model, provider=self.id,
-                          usage=Usage(int(u.get("promptTokenCount") or 0), int(u.get("candidatesTokenCount") or 0)))
+            return bool((data.get("promptFeedback") or {}).get("blockReason"))
+        return cands[0].get("finishReason") in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST")
 
-    def chat(self, model, system, messages: list[Message], max_tokens=2000, timeout=45, job=COMMAND) -> ChatResult:
+    @staticmethod
+    def _answer_text(data: dict) -> str:
+        cands = data.get("candidates") or []
+        parts = ((cands[0].get("content") or {}).get("parts")) or [] if cands else []
+        return "".join(p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought"))
+
+    @staticmethod
+    def _usage(data: dict) -> Usage:
+        u = data.get("usageMetadata") or {}
+        return Usage(int(u.get("promptTokenCount") or 0), int(u.get("candidatesTokenCount") or 0))
+
+    def _generate(self, model: str, body: dict, timeout: float) -> ChatResult:
+        url = f"{self.base_url}/models/{model}:generateContent"
+        data = adapt.send(lambda b: http.post_json(url, b, self._headers(), self.id, model, timeout), body,
+                          self._KNOBS, self.id, model)
+        text = self._answer_text(data)
+        if not text and self._refused(data):
+            raise RefusalError("Gemini declined that request.", provider=self.id, model=model)
+        return ChatResult(text=text.strip(), model=model, provider=self.id, usage=self._usage(data))
+
+    def _chat_body(self, model: str, system: str, messages: list[Message], max_tokens: int, job: str) -> dict:
         contents = []
         for m in messages:
             parts: list = []
@@ -71,7 +80,30 @@ class GeminiProvider(Provider):
                 "generationConfig": self._gen_config(model, max_tokens, 0.1 if job == POLISH else 0.2)}
         if system:
             body["systemInstruction"] = {"parts": [{"text": system}]}
-        return self._generate(model, body, timeout)
+        return body
+
+    def chat(self, model, system, messages: list[Message], max_tokens=2000, timeout=45, job=COMMAND) -> ChatResult:
+        return self._generate(model, self._chat_body(model, system, messages, max_tokens, job), timeout)
+
+    def chat_stream(self, model, system, messages: list[Message], on_text, max_tokens=2000, timeout=45,
+                    job=COMMAND) -> ChatResult:
+        body = self._chat_body(model, system, messages, max_tokens, job)
+        url = f"{self.base_url}/models/{model}:streamGenerateContent?alt=sse"
+        r = adapt.send(lambda b: http.post_events(url, b, self._headers(), self.id, model, timeout), body,
+                       self._KNOBS, self.id, model)
+        pieces: list[str] = []
+        usage, refused = Usage(), False
+        for event in http.events(r, self.id, model):
+            if event.get("usageMetadata"):
+                usage = self._usage(event)                     # running totals: the last event has the final ones
+            refused = refused or self._refused(event)
+            piece = self._answer_text(event)
+            if piece:
+                pieces.append(piece)
+                on_text(piece)
+        if not pieces and refused:
+            raise RefusalError("Gemini declined that request.", provider=self.id, model=model)
+        return ChatResult(text="".join(pieces).strip(), model=model, provider=self.id, usage=usage)
 
     def transcribe(self, wav, model, language_hint=None, language_code=None, timeout=30) -> ChatResult:
         system = STT_SYSTEM + (f" The speaker speaks {language_hint}." if language_hint else "")

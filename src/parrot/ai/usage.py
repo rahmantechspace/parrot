@@ -16,7 +16,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 # Live prices a provider (or an extension) knows better than the built-in list: fn(route) -> ($/1M input tokens,
 # $/1M output tokens) or None. Asked first, in order.

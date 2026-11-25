@@ -1,6 +1,6 @@
 # Parrot 2.0 — Status
 
-_Last updated: 30 Oct 2026_
+_Last updated: 26 Nov 2026_
 
 Parrot 2.0 is a **vendor-neutral, cross-platform** voice dictation app for **Windows and macOS**, with a premium
 Qt UI.
@@ -8,7 +8,22 @@ Qt UI.
 ## Where we are
 
 **Phase 5 of 5: hardening and shipping (~88% of the whole build).** The app builds, installs and runs on macOS;
-851 automated tests pass. GitHub Actions (CI and releases) are started by hand.
+897 automated tests pass. GitHub Actions (CI and releases) are started by hand. What is left before a public
+release is tracked in [`CHECKLIST.md`](CHECKLIST.md).
+
+**Latest (26 Nov), on the `production-readiness` branch:** a full audit of the AI pipeline, voice in and out,
+logs and release setup.
+- **Answers are streamed.** The card shows the first words while the rest is written (OpenAI-style servers,
+  Gemini and Claude); failover still works mid-request and the card only ever shows one coherent answer.
+- **Gemini, OpenAI and Grok come first** everywhere a provider is chosen: each does speech in, writing, screen
+  questions and speech out with one key. Grok gained speech-to-text and voices (`ai/xai.py`).
+- **OpenAI defaults moved** to `gpt-transcribe`, `gpt-6-luna` and `gpt-5.6-terra`: the previous defaults are
+  switched off between 11 Dec 2026 and 26 Feb 2027. OpenAI reasoning models are asked to think briefly.
+- **Logs:** new `logs.py`; every line names its module; what the user says is logged as a size, never as text
+  (the log can end up in a public problem report).
+- **Not yet seen live:** streamed answers and Grok speech (no test requests were made). **Not built:** live
+  transcription sessions and streamed voices, the two changes that would make Parrot feel instant; OpenAI's
+  voices need them after 6 Jan 2027. See the checklist, sections 3 and 4.
 
 **Latest (6 Oct):** live on macOS: Excel (direct write), instructions on selected text, screen questions in
 email/chat answered in the question's language, invented-transcript filter, router stall guard. Still never
@@ -54,7 +69,7 @@ focused field). Never enabled in normal runs. Tests cannot post real key events 
 ```bash
 cd parrot
 .venv/bin/python -m parrot              # run from source
-.venv/bin/python -m pytest              # 765 tests, ~20 s, silent, no network
+.venv/bin/python -m pytest              # 897 tests, ~25 s, silent, no network
 .venv/bin/python scripts/build.py       # tests -> dist/Parrot.app + dist/Parrot-2.0.0.dmg (on Windows: installer)
 ```
 
@@ -122,7 +137,7 @@ cd parrot
       bug hunts when you're away, perch nest on Windows / notch-less Macs; every one has a switch in Settings
 
 ### Ship
-- [x] 851 tests (logic, controller on fakes, UI offscreen in light + dark)
+- [x] 897 tests (logic, controller on fakes, UI offscreen in light + dark)
 - [x] PyInstaller builds: `Parrot.app` (147 MB) + `.dmg` (74 MB) verified locally; Windows installer (Inno Setup)
 - [x] GitHub Actions: CI on macOS + Windows and release builds, both started by hand only (no automatic runs)
 - [ ] Code signing / notarization (needs Apple Developer ID and a Windows certificate; hooks are ready)

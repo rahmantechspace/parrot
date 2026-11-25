@@ -14,7 +14,7 @@ from ...apps import AppContext
 from ..base import CaretInfo, Platform
 from . import ax
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 LAUNCH_AGENT = Path.home() / "Library" / "LaunchAgents" / "com.parrot.voice.plist"
 _PRIVACY_URLS = {

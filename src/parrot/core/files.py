@@ -20,7 +20,7 @@ import numpy as np
 
 from .audio import SAMPLE_RATE, to_wav
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 AUDIO_EXT = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".oga", ".opus", ".wma", ".aiff", ".aif", ".caf",
              ".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi", ".amr", ".3gp"}

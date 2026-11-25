@@ -18,7 +18,7 @@ import numpy as np
 from ...core import lang as _lang
 from ..base import SystemVoice
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 SAMPLE_RATE = 24000
 _SAFT24K16BIT_MONO = 26

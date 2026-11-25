@@ -31,7 +31,9 @@ import random
 import re
 from dataclasses import dataclass, field
 
-log = logging.getLogger("parrot")
+from ..logs import said
+
+log = logging.getLogger(__name__)
 
 MAX_ROWS = 500
 MAX_COLS = 50
@@ -748,7 +750,7 @@ def resolve_collisions(patches: list, free_col: int) -> list:
                             c += 1
                         cells[(key[0], c)] = label
                         order.append((key[0], c))
-                        log.info("sheets: moved label %r off %s%d", label[:20], idx_to_col(key[1]), key[0] + 1)
+                        log.info("sheets: moved label %s off %s%d", said(label, 20), idx_to_col(key[1]), key[0] + 1)
                     continue
                 if old is None:
                     order.append(key)

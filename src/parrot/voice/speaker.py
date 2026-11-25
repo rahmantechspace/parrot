@@ -29,7 +29,7 @@ from ..core import lang as _lang
 from .audio_codec import Pipeline, chunk_text, decode_audio, resample
 from .speech_text import BLOCK_S, SAMPLE_RATE, LevelMeter, Output, split_chunks, trim_silence
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 _cloud_pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="tts-cloud")
 

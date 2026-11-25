@@ -51,7 +51,7 @@ class FakeController:
 
 def fake_app():
     s, pers, mem, hist = config.load_all()
-    noop = lambda *a, **k: None  # noqa: E731
+    noop = lambda *a, **k: None
     return types.SimpleNamespace(settings=s, controller=FakeController(), personas=pers, memory=mem, history=hist,
                                  set_enabled=noop, toggle_parrot=noop, open_main=noop, refresh_ui=noop,
                                  menu_closed=noop, parrot=None)
@@ -79,7 +79,7 @@ def parrot_states():
         time.sleep(0.05)
     w.badge_persona = a.personas.get("personas")[2]
     w.badge_app = "Outlook"
-    for mode, extra in (("idle", {}), ("listening", {}), ("thinking", {}), ("done", {}), ("error", {})):
+    for mode in ("idle", "listening", "thinking", "done", "error"):
         w.mode = mode
         w.mode_since = time.time() - 0.3
         w.hover = mode != "idle"

@@ -16,14 +16,32 @@ GEMINI_VOICES = ("Kore", "Puck", "Zephyr", "Charon", "Fenrir", "Leda", "Orus", "
                  "Enceladus", "Iapetus", "Umbriel", "Algieba", "Despina", "Erinome", "Algenib", "Rasalgethi",
                  "Laomedeia", "Achernar", "Alnilam", "Schedar", "Gacrux", "Pulcherrima", "Achird", "Zubenelgenubi",
                  "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat")
-# a voice saved for one provider still speaks on another: closest match by character
-_VOICE_ACROSS = {"alloy": "Kore", "ash": "Charon", "ballad": "Orus", "coral": "Aoede", "echo": "Puck",
-                 "fable": "Leda", "nova": "Zephyr", "onyx": "Fenrir", "sage": "Achird", "shimmer": "Sulafat"}
+XAI_VOICES = ("eve", "ara", "rex", "sal", "leo")
+_VOICES = {"gemini": GEMINI_VOICES, "xai": XAI_VOICES}        # every other provider takes the OpenAI names
+# A voice saved for one provider still speaks on another: its closest counterpart by character, keyed by the
+# OpenAI name.
+_COUNTERPARTS = {
+    "gemini": {"alloy": "Kore", "ash": "Charon", "ballad": "Orus", "coral": "Aoede", "echo": "Puck",
+               "fable": "Leda", "nova": "Zephyr", "onyx": "Fenrir", "sage": "Achird", "shimmer": "Sulafat"},
+    "xai": {"alloy": "eve", "ash": "rex", "ballad": "sal", "coral": "ara", "echo": "leo", "fable": "ara",
+            "nova": "eve", "onyx": "rex", "sage": "sal", "shimmer": "ara"},
+}
 
 
 def voices_for(provider: str) -> tuple:
     """The voice names a provider's read-aloud models accept."""
-    return GEMINI_VOICES if provider == "gemini" else CLOUD_VOICES
+    return _VOICES.get(provider, CLOUD_VOICES)
+
+
+def _openai_name(voice: str | None) -> str:
+    """The OpenAI voice closest to a saved voice of any provider ("" when unknown)."""
+    if voice in CLOUD_VOICES:
+        return voice or ""
+    for table in _COUNTERPARTS.values():
+        for openai_name, theirs in table.items():
+            if theirs == voice:
+                return openai_name
+    return ""
 
 
 def voice_for(provider: str, saved: str | None) -> str:
@@ -31,10 +49,12 @@ def voice_for(provider: str, saved: str | None) -> str:
     names = voices_for(provider)
     if saved in names:
         return saved
-    if provider == "gemini":
-        return _VOICE_ACROSS.get(saved or "", names[0])
-    back = {v: k for k, v in _VOICE_ACROSS.items()}
-    return back.get(saved or "", names[0])
+    common = _openai_name(saved)
+    if provider in _COUNTERPARTS:
+        return _COUNTERPARTS[provider].get(common, names[0])
+    return common or names[0]
+
+
 DEFAULT_SAMPLE_RATE = 24000          # OpenAI TTS output rate (also what "pcm" is)
 
 

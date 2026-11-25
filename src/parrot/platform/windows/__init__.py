@@ -11,7 +11,7 @@ import time
 from ...apps import AppContext
 from ..base import CaretInfo, Platform
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 
 

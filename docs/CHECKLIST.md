@@ -1,0 +1,125 @@
+# Release checklist
+
+What has to be true before Parrot is public and people depend on it. Tick a box only after seeing it work;
+"the tests pass" is not the same as "seen working". Each open item says how to check it.
+
+_Last reviewed: 26 Nov 2026 (audit of the whole tree: AI pipeline, voice in and out, logs, structure, release setup)._
+
+## 1. Before every commit
+
+- [ ] `.venv/bin/python -m pytest` passes (897 tests, about 25 s, no network, nothing typed or spoken for real)
+- [ ] `.venv/bin/ruff check` reports nothing (whole tree: `src`, `tests`, `scripts`)
+- [ ] A behaviour change was also seen live in `dev/Parrot Dev.app` (see `STATUS.md`, "Live testing")
+- [ ] `STATUS.md` and `CHANGELOG.md` say what changed; a new rule of the project goes into `DECISIONS.md`
+- [ ] No employer, client or private path anywhere in the tree
+
+## 2. AI pipeline
+
+How a request travels: `controller` → `ai/router.py` (which provider and model, failover, benching) →
+one provider class (`openai_compat`, `xai`, `gemini`, `anthropic_provider`, `local_whisper`) → `ai/http.py`.
+
+- [x] One interface for every provider (`ai/base.py`): `chat`, `chat_stream`, `transcribe`, `speak`, `list_models`
+- [x] Gemini, OpenAI and Grok are offered first: one key each covers speech in, writing, screen questions and
+      speech out (`catalog.ORDER`, onboarding, the AI providers page)
+- [x] A failing model is skipped and the next one answers; a retired model is tried once and never again
+- [x] Optional request settings a model rejects are dropped and remembered (`ai/adapt.py`), with no test requests
+- [x] Answers are streamed: the card shows the first words while the rest is written (all three provider kinds)
+- [x] OpenAI defaults moved off the models being switched off (see section 6)
+- [ ] **Streamed answers seen live** on OpenAI and on Gemini. Check: ask Parrot a question, watch the card fill
+      in, and find `answer: first words NNNms after release` in the log. Written against the documented
+      formats and tested on recorded-shape streams; not yet run against the real services.
+- [ ] **Grok speech seen live** (`ai/xai.py`: `/v1/stt`, `/v1/tts`). Check: connect an xAI key, set it as the
+      default provider, dictate one sentence and have one answer read aloud. Built from xAI's documentation;
+      no xAI key on the development Mac.
+- [ ] **OpenAI `gpt-6-luna` clean-up speed**. Parrot asks it to think at `low`. Check the `polish=` time in
+      `dictation done` lines; if it is over about 700 ms, try `none` in `openai_compat._effort`.
+- [ ] Claude clean-up on `claude-haiku-4-5` seen live (no Anthropic key on the development Mac)
+- [ ] Prices in `ai/usage.py` for the new names (`gpt-6-luna`, `gpt-5.6-terra`, `gpt-transcribe`, Grok speech):
+      today they fall back to the provider's general rate, or show no cost at all. Take them from the
+      providers' pricing pages so the Usage page and the budget alert stay right.
+
+## 3. Voice in (microphone to text)
+
+`core/audio.py` records 16 kHz mono in 50 ms blocks → `core/pipeline.py` cuts phrases at 360 ms pauses and
+sends each to speech-to-text while you are still talking → on release only the last phrase is still in flight.
+
+- [x] Phrases are transcribed in parallel while the user speaks; text is assembled in spoken order
+- [x] Background voices and noise are dropped before they cost a request
+- [x] Clean-up starts during the closing pause (hands-free), so it is often finished at release
+- [x] Connection is opened ahead of the first request (`router.warm`)
+- [ ] **Measured today (OpenAI, 6 Oct):** text lands 1.0 to 2.5 s after you stop. About 0.9 s of that is
+      one speech-to-text request per phrase, about 1 s is clean-up. Request-and-answer speech-to-text cannot
+      go lower.
+- [ ] **Live transcription sessions** (the real step to "instant"): keep one socket open and stream the
+      microphone, so words come back while you speak and nothing is left to wait for at release.
+      OpenAI `gpt-live-transcribe`, Gemini Live and xAI streaming speech-to-text all work this way. Needs a
+      WebSocket dependency, a new `ai/live.py` session interface beside `transcribe`, and live testing that
+      costs real requests. Not started; this is the next piece of work.
+
+## 4. Voice out (text to speech)
+
+`voice/speaker.py`: the answer is split into sentences, up to three are synthesised at once, and playback starts
+when the first one is ready.
+
+- [x] First sentence is short on purpose so audio starts sooner; the beak follows the real loudness
+- [x] A failing cloud voice hands over to the system voice mid-answer
+- [x] Voices carry over between OpenAI, Gemini and Grok (closest match)
+- [ ] **First sound is about 3 s after the answer** on cloud voices: each sentence is one full request, and
+      reading starts only when the whole answer has been written. Two fixes, in order of value:
+      1. start speaking the first sentence while the rest of the answer is still streaming;
+      2. play audio while it downloads instead of after (Gemini streams 24 kHz PCM, xAI has a streaming socket).
+- [ ] **OpenAI voices stop on 6 Jan 2027** (`gpt-4o-mini-tts`, `tts-1`). OpenAI's replacement speaks only
+      through its Realtime (socket) API, so OpenAI read-aloud needs the live-session work in section 3. Until
+      then a user on OpenAI alone falls back to the system voice after that date; Gemini and Grok are unaffected.
+
+## 5. Logs and privacy
+
+- [x] One line format: time (ms), level, part of Parrot, thread, message (`logs.py`)
+- [x] Every module logs under its own name (`ai.router`, `core.pipeline`, ...), enforced by a test
+- [x] Nothing the user said, dictated, selected or searched is written to the log: sizes only (`<12 words>`);
+      the words appear only when Parrot is started with `PARROT_DEBUG=1`. Enforced by a test.
+- [x] "Report a problem" scrubs the home folder and anything shaped like an API key from the log lines it attaches
+- [x] API keys live in the OS keychain, never in settings or logs
+- [ ] Old log files written before 26 Nov 2026 still contain dictated text. On a machine that ran an earlier
+      build, delete `logs/parrot.log*` in Parrot's data folder once.
+- [ ] Timing lines to rely on when judging speed: `segment N (Xs audio) -> NNNms`, `transcript ready NNNms
+      after release`, `answer: first words NNNms after release`, `dictation done: total= stt= polish= via=`
+
+## 6. Provider deadlines
+
+Dates from the providers' own deprecation pages, read on 26 Nov 2026. Re-read them before each release.
+
+| When | What stops | What Parrot does |
+|---|---|---|
+| 11 Dec 2026 | OpenAI `gpt-5`, `gpt-5-mini`, `gpt-5-nano` | No longer suggested |
+| 6 Jan 2027 | OpenAI `gpt-4o-mini-tts`, `tts-1`, `tts-1-hd` | Still the OpenAI voice: see section 4 |
+| 14 Jan 2027 | OpenAI `gpt-4.1`, `gpt-4.1-mini`, `gpt-4o-mini` | Last in the lists; `gpt-6-luna` / `gpt-5.6-terra` lead |
+| 26 Feb 2027 | OpenAI `gpt-4o-transcribe`, `gpt-4o-mini-transcribe`, `whisper-1` | `gpt-transcribe` leads |
+
+- [ ] Re-read: OpenAI deprecations, Gemini model list, xAI models, Anthropic model list
+- [ ] After a provider's date passes, remove its dead names from `catalog.py`
+
+## 7. Code and structure
+
+- [x] `src/` layout, one package per responsibility (`ai`, `core`, `platform`, `integrations`, `voice`, `ui`)
+- [x] The OS is behind one interface (`platform/base.py`), the AI vendor behind another (`ai/base.py`)
+- [x] Lint clean on the whole tree; CI lints with the full rule set
+- [ ] `core/controller.py` is 1,700 lines and does six jobs (recording sessions, dictation, commands, answers,
+      spreadsheets, read-aloud). Split it by job into `core/session.py`, `core/dictation.py`, `core/commands.py`
+      and `core/answers.py`, one at a time, each move covered by the existing controller tests.
+- [ ] `app.py` (830 lines) mixes the Qt application with the `PARROT_DEBUG` self-test commands: move those to
+      `debug.py`
+- [ ] 48 places catch every exception and do nothing. Most guard optional OS calls; each should either log at
+      DEBUG or say in a comment why silence is right.
+- [ ] No type checker runs. Add `mypy` (or `pyright`) on `ai/` and `core/` first, where the interfaces live.
+
+## 8. Release
+
+- [ ] First run of the installer on a real Windows PC (the Windows backend has only ever run in tests)
+- [ ] Release build from the workflow, installed on a clean Mac and a clean PC
+- [ ] macOS signing and notarisation (Apple Developer ID); Windows signing (SignPath, needs the public repo)
+- [ ] GitHub account: two-factor sign-in on, SSH key added as a signing key
+- [ ] Repository public: add `push` / `pull_request` back to `ci.yml`; re-check secret scanning, push
+      protection, CodeQL, private vulnerability reporting and the `protect-main` rule
+- [ ] Update check seen working against a real published release
+- [ ] @mentions in Outlook and Teams on macOS, and always-on "Hey Parrot", seen live

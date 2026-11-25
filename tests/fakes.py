@@ -147,8 +147,12 @@ class FakeRouter:
 
     last_route: dict = {}
 
-    def chat(self, job, system, user, max_tokens=2000, timeout=45, history=None, image=None):
+    def chat(self, job, system, user, max_tokens=2000, timeout=45, history=None, image=None, on_text=None):
         self.calls.append((job, system, user, image is not None))
+        if on_text is not None:                  # streamed like the real router: the answer so far, twice
+            half = len(self.command) // 2
+            on_text(self.command[:half])
+            on_text(self.command)
         return self.command
 
     def chat_hedged(self, job, system, user, max_tokens=2000, timeout=25, hedge=True):

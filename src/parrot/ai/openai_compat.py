@@ -17,7 +17,7 @@ from . import adapt, http
 from .base import COMMAND, POLISH, STT, TTS, VISION, ChatResult, Message, ModelInfo, Provider, Usage, strip_prompt_echo
 from .errors import AIError
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 # Reasoning models reject temperature and take max_completion_tokens.
 _REASONING = re.compile(r"(^|/)(o\d|gpt-5|gpt-6|grok-4(?!-fast-non)|grok-3-mini|deepseek-reasoner|.*-reasoning)", re.I)
@@ -29,6 +29,8 @@ _VISION_HINT = re.compile(r"gpt-4o|gpt-4\.1|gpt-5|vision|vl\b|-vl-|llava|pixtral
 
 def classify_model(model_id: str) -> frozenset:
     m = model_id.lower()
+    if re.search(r"realtime|-live|^gpt-live", m):
+        return frozenset()                    # speech-to-speech sessions, not the request/answer endpoints
     if _STT_HINT.search(m):
         return frozenset({STT})
     if _TTS_HINT.search(m) and not re.search(r"gpt-4o(?!-mini-tts)(?!-tts)", m):
@@ -40,6 +42,29 @@ def classify_model(model_id: str) -> frozenset:
     if _VISION_HINT.search(m):
         jobs.add(VISION)
     return frozenset(jobs)
+
+
+def _effort(model: str, job: str) -> str | None:
+    """How hard an OpenAI reasoning model should think. Left alone they think at "medium", which adds seconds
+    to a clean-up someone is waiting for. "minimal" is the lowest the gpt-5 family takes; "low" is the lowest
+    every gpt-6 model takes."""
+    if re.search(r"gpt-6", model):
+        return "low"
+    if re.search(r"gpt-5|o\d", model):
+        return "minimal" if job == POLISH else "low"
+    return None
+
+
+def _text(content) -> str:
+    """Message content as text: a string, or a list of typed parts."""
+    if isinstance(content, list):
+        return "".join(p.get("text", "") for p in content if isinstance(p, dict))
+    return content or ""
+
+
+def _usage(data: dict) -> Usage:
+    u = data.get("usage") or {}
+    return Usage(int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0))
 
 
 class OpenAICompatProvider(Provider):
@@ -73,31 +98,53 @@ class OpenAICompatProvider(Provider):
         return [{"type": "text", "text": m.text},
                 {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}}]
 
-    def chat(self, model, system, messages, max_tokens=2000, timeout=45, job=COMMAND) -> ChatResult:
-        self._require_base()
+    _KNOBS = ["temperature", "reasoning_effort", "max_tokens", "max_completion_tokens", "stream_options"]
+    _SWAP = {"max_tokens": "max_completion_tokens", "max_completion_tokens": "max_tokens"}
+
+    def _chat_body(self, model: str, system: str, messages: list[Message], max_tokens: int, job: str) -> dict:
         msgs = [{"role": "system", "content": system}] if system else []
         msgs += [{"role": m.role, "content": self._content(m)} for m in messages]
         body: dict = {"model": model, "messages": msgs, "stream": False}
-        reasoning = bool(_REASONING.search(model))
-        if reasoning:
+        if _REASONING.search(model):
             body["max_completion_tokens"] = max_tokens + (2000 if job == COMMAND else 600)
-            if self.spec.id == "openai" and re.search(r"gpt-5|o\d", model):
-                body["reasoning_effort"] = "minimal" if job == POLISH else "low"
+            effort = _effort(model, job) if self.spec.id == "openai" else None
+            if effort:
+                body["reasoning_effort"] = effort
         else:
             body["max_tokens"] = max_tokens
             body["temperature"] = 0.2 if job != POLISH else 0.1
+        return body
+
+    def chat(self, model, system, messages, max_tokens=2000, timeout=45, job=COMMAND) -> ChatResult:
+        self._require_base()
+        body = self._chat_body(model, system, messages, max_tokens, job)
         url = f"{self.base_url}/chat/completions"
         # The optional settings adapt to the model (see adapt.py): a rejected one is dropped and remembered.
         data = adapt.send(lambda b: http.post_json(url, b, self._headers(), self.id, model, timeout), body,
-                          ["temperature", "reasoning_effort", "max_tokens", "max_completion_tokens"], self.id, model,
-                          swap={"max_tokens": "max_completion_tokens", "max_completion_tokens": "max_tokens"})
+                          self._KNOBS, self.id, model, swap=self._SWAP)
         choices = data.get("choices") or []
         content = (choices[0].get("message") or {}).get("content") if choices else ""
-        if isinstance(content, list):
-            content = "".join(p.get("text", "") for p in content if isinstance(p, dict))
-        u = data.get("usage") or {}
-        return ChatResult(text=(content or "").strip(), model=model, provider=self.id,
-                          usage=Usage(int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)))
+        return ChatResult(text=_text(content).strip(), model=model, provider=self.id, usage=_usage(data))
+
+    def chat_stream(self, model, system, messages, on_text, max_tokens=2000, timeout=45, job=COMMAND) -> ChatResult:
+        self._require_base()
+        body = self._chat_body(model, system, messages, max_tokens, job)
+        body["stream"] = True
+        body["stream_options"] = {"include_usage": True}          # token counts arrive in the last event
+        url = f"{self.base_url}/chat/completions"
+        r = adapt.send(lambda b: http.post_events(url, b, self._headers(), self.id, model, timeout), body,
+                       self._KNOBS, self.id, model, swap=self._SWAP)
+        pieces: list[str] = []
+        usage = Usage()
+        for event in http.events(r, self.id, model):
+            if event.get("usage"):
+                usage = _usage(event)
+            choices = event.get("choices") or []
+            piece = _text((choices[0].get("delta") or {}).get("content")) if choices else ""
+            if piece:
+                pieces.append(piece)
+                on_text(piece)
+        return ChatResult(text="".join(pieces).strip(), model=model, provider=self.id, usage=usage)
 
     # ------------------------------------------------------------------ speech to text
     def transcribe(self, wav, model, language_hint=None, language_code=None, timeout=30) -> ChatResult:

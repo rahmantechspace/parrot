@@ -30,7 +30,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 
 # ============================================================================ speech script

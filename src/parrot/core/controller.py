@@ -22,17 +22,25 @@ from ..ai import COMMAND, POLISH, STT, VISION, AIError, AIRouter, NetworkError, 
 from ..ai.usage import UsageTracker
 from ..apps import EMPTY, AppContext, is_chat
 from ..integrations import mentions, sheets
+from ..logs import said
 from ..platform.base import InsertResult
 from ..platform.hotkeys import format_combo
 from . import actions, engine, lang, launcher, quick, screen, workplace
 from . import rules as app_rules
-from .assistant import NEED_SELECTION, AssistantSession, addressed_to_parrot, classify_command, plain_text
+from .assistant import (
+    NEED_SELECTION,
+    AssistantSession,
+    addressed_to_parrot,
+    classify_command,
+    plain_text,
+    presentable,
+)
 from .audio import SAMPLE_RATE, Recorder, has_speech, play_cue, to_wav, trim_silence
 from .imaging import encode_jpeg
 from .lang import split_wake_phrase
 from .pipeline import LiveSession
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 HOLD_THRESHOLD_S = 0.35        # held longer than this = push-to-talk, shorter = tap to toggle
 SILENCE_AUTOSTOP_S = 30        # a tapped session with no speech at all ends after this long
@@ -41,6 +49,7 @@ WAKE_GRACE_S = 0.7             # after "Hey Parrot": the phrase's own tail must 
 WAKE_NO_SPEECH_S = 8
 WAKE_MIN_VOICED_S = 0.4
 SHEET_PAUSE_S = 2.5            # spreadsheets: people stop to think mid-request
+ANSWER_REFRESH_S = 0.05        # an answer being written is redrawn at most this often (20 times a second)
 _INDIC_SCRIPTS = {"hi": "Devanagari", "te": "Telugu", "ta": "Tamil"}
 
 
@@ -51,6 +60,7 @@ class UIBridge:
     def hide(self) -> None: ...
     def live(self, text: str) -> None: ...
     def answer_thinking(self, question: str, app_label: str, preview: str = "") -> None: ...
+    def answer_writing(self, text: str) -> None: ...
     def answer(self, text: str, kind: str = "answer") -> None: ...
     def answer_progress(self, text: str) -> None: ...
     def answer_error(self, message: str) -> None: ...
@@ -67,8 +77,8 @@ class _AssistantAI:
     def __init__(self, router: AIRouter):
         self.router = router
 
-    def chat(self, model, system, user, max_tokens=700, timeout=30.0):
-        return self.router.chat(COMMAND, system, user, max_tokens=max_tokens, timeout=timeout)
+    def chat(self, model, system, user, max_tokens=700, timeout=30.0, on_text=None):
+        return self.router.chat(COMMAND, system, user, max_tokens=max_tokens, timeout=timeout, on_text=on_text)
 
 
 class Controller:
@@ -691,7 +701,7 @@ class Controller:
         raw = engine.strip_noise_phrases(self.router.transcribe(to_wav(trim_silence(samples)), hint, codes, timeout=60))
         why = engine.implausible_speech(raw, samples.size / SAMPLE_RATE)
         if why:
-            log.info("transcript dropped as invented: %s: %r", why, raw[:60])
+            log.info("transcript dropped as invented: %s: %s", why, said(raw))
             return "", 1
         return raw, 1
 
@@ -770,7 +780,7 @@ class Controller:
         self.ui.show("working", "Finishing…" if live else "Transcribing…", live.text_so_far() if live else "")
         raw, n_segments = self._transcript(samples, live)
         stt_ms = int((time.perf_counter() - released) * 1000)
-        log.info("transcript ready %dms after release (%d phrases): %r", stt_ms, n_segments, raw[:120])
+        log.info("transcript ready %dms after release (%d phrases): %s", stt_ms, n_segments, said(raw, 120))
         if engine.is_hallucination(raw):
             self.ui.show("info", "Didn't catch that", duration=2)
             return
@@ -988,7 +998,7 @@ class Controller:
         except Exception:
             return False
         n = len((selected or "").strip())
-        log.info("instruction about the selection %r: %d chars selected -> %s", raw[:50], n,
+        log.info("instruction about the selection %s: %d chars selected -> %s", said(raw, 50), n,
                  "command" if n >= 3 else "typed (nothing selected)")
         return n >= 3
 
@@ -1108,7 +1118,7 @@ class Controller:
                                 ai=_AssistantAI(self.router), model="auto")
         if kind != "sheet" and sheets.is_spreadsheet(target) and sheets.looks_like_request(instruction):
             kind = "sheet"
-        log.info("command %r -> %s (selection %d chars)", instruction[:60], kind, len(selected))
+        log.info("command %s -> %s (selection %d chars)", said(instruction), kind, len(selected))
         if kind == "answer":
             image = None
             if not selected.strip() and screen.wants_screen(instruction):
@@ -1189,11 +1199,11 @@ class Controller:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(ics, encoding="utf-8")
             p.open_file(path)
-            log.info("launcher event: %s -> %s", launcher.describe_event(data), path.name)
+            log.info("launcher event: %s -> %s", said(launcher.describe_event(data)), path.name)
             self.ui.show("done", "Added to your calendar", launcher.describe_event(data), duration=4)
             self._record("action", target.label, None, instruction, launcher.describe_event(data), spoken_s, 0)
             return True
-        log.info("launcher %s: %s (%dms)", launch.kind, launch.describe(), int((time.perf_counter() - released) * 1000))
+        log.info("launcher %s: %s (%dms)", launch.kind, said(launch.target), int((time.perf_counter() - released) * 1000))
         self.ui.show("done", launch.describe(), duration=2)
         self._cue("done")
         self._record("action", target.label, None, instruction, launch.describe(), spoken_s, 0,
@@ -1239,6 +1249,21 @@ class Controller:
                            f"mean and ask about that.")
         self._cue("error")
 
+    def _answer_writer(self, released: float):
+        """-> on_text(answer so far) for a streamed answer: puts it on the card while it is being written.
+        The card is redrawn at most every ANSWER_REFRESH_S; the finished answer always follows in full."""
+        last = 0.0
+
+        def on_text(text: str) -> None:
+            nonlocal last
+            now = time.perf_counter()
+            if not last:
+                log.info("answer: first words %dms after release", int((now - released) * 1000))
+            if now - last >= ANSWER_REFRESH_S:
+                last = now
+                self.ui.answer_writing(text)
+        return on_text
+
     def _answer(self, question, selection, target: AppContext, spoken_s, released, follow_up=False, image=None):
         app = target.label
         self.ui.hide()
@@ -1247,22 +1272,23 @@ class Controller:
             self.last_screen = image
         elif image is None:
             image = self.last_screen
+        writing = self._answer_writer(released)
         try:
             if image is not None and self.router.can(VISION):
                 from .assistant import _question_language
                 answer = self.router.chat(VISION, screen.screen_system_prompt(app, selection, _question_language(question)),
                                           question,
                                           max_tokens=900, timeout=60, image=encode_jpeg(image),
-                                          history=self.assistant.messages if follow_up else None)
-                from .assistant import _tidy
-                answer = engine.no_dashes(_tidy(answer)) or "Sorry, I couldn't come up with an answer."
+                                          history=self.assistant.messages if follow_up else None,
+                                          on_text=lambda text: writing(presentable(text)))
+                answer = presentable(answer) or "Sorry, I couldn't come up with an answer."
                 if not follow_up:
                     self.assistant.reset()
                 self.assistant.remember_exchange(question, answer, app_label=app)
             elif follow_up and self.assistant.active:
-                answer = self.assistant.follow_up(question)
+                answer = self.assistant.follow_up(question, on_text=writing)
             else:
-                answer = self.assistant.ask(question, selection=selection, app_label=app)
+                answer = self.assistant.ask(question, selection=selection, app_label=app, on_text=writing)
                 if answer == NEED_SELECTION and self._screen_consent_hint:
                     answer += ("\n\n**Tip:** turn on *Parrot can see your screen* (click the parrot, or Settings) "
                                "and I'll look at the window you're in instead.")
@@ -1511,7 +1537,7 @@ class Controller:
                     engine.merge_memory(self.memory.data, replacements=fixes)
                     self.memory.save()
                     summary = ", ".join(f"{f['from']} → {f['to']}" for f in fixes)
-                    log.info("auto-learned %d fix(es): %s", len(fixes), summary[:120])
+                    log.info("auto-learned %d fix(es): %s", len(fixes), said(summary, 120))
                     self.ui.show("done", "Learned your correction", summary[:80], duration=3)
                     self.ui.history_changed()
                 return

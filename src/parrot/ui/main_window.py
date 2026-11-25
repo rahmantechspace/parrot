@@ -24,7 +24,7 @@ from .floating import native_windows
 from .theme import p
 from .widgets import Pill, label
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 NAV = [
     ("home", "Home", "home"),

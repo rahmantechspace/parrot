@@ -24,7 +24,7 @@ import threading
 from functools import lru_cache
 from pathlib import Path
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 SERVICE = "Parrot"
 _memory: dict[str, str] = {}

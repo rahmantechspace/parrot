@@ -24,7 +24,7 @@ flow; the platform layer hides the OS; the AI router hides the vendor.
    │ workplace guard  │   │ voices, permissions│   │ usage & budget     │
    └──────────────────┘   └────────────────────┘   └─────────┬─────────┘
                                                               │ HTTPS (only the request's audio/text/image)
-                                  OpenAI · Anthropic · Gemini · Groq · xAI · OpenRouter · Mistral · DeepSeek ·
+                                  Gemini · OpenAI · xAI Grok · Anthropic · Groq · OpenRouter · Mistral · DeepSeek ·
                                   Azure · custom · Ollama / LM Studio (local) · Whisper (offline)
 ```
 
@@ -32,15 +32,50 @@ flow; the platform layer hides the OS; the AI router hides the vendor.
 
 | Package | Responsibility |
 |---|---|
-| `app.py` | Qt app, logging, single instance, tray / menu bar, Bridge (controller → UI, thread-safe) |
+| `app.py` | Qt app, single instance, tray / menu bar, Bridge (controller → UI, thread-safe) |
+| `logs.py` | The log file: one line format, a logger per module, the user's words kept out (`said`) |
 | `config.py`, `secrets.py` | Settings & data files (OS data folder), migrations; API keys in the OS keychain |
 | `apps.py` | Cross-platform app identity: exe names + bundle ids → one key ("outlook"), categories |
 | `core/` | `controller.py` (sessions, routing, insertion), prompts (`engine`), languages (`lang`), voice commands (`actions`), `assistant`, `launcher`, `quick`, `workplace`, `rules`, VAD `pipeline`, `audio`, `files`, `screen`, `richtext` |
-| `ai/` | Provider interface, OpenAI-compatible / Anthropic (SDK) / Gemini / local Whisper, `catalog` (providers, defaults, key detection), `router`, `usage`; `catalog.add_spec` + an optional `parrot_ext` package on the path add providers that aren't built in (a company gateway) without touching this repo |
+| `ai/` | Provider interface (`base`), OpenAI-compatible / xAI / Anthropic (SDK) / Gemini / local Whisper, `http` (pooled session, error mapping, event streams), `adapt` (settings a model rejects), `catalog` (providers, defaults, key detection), `model_cache`, `router`, `usage`; `catalog.add_spec` + an optional `parrot_ext` package on the path add providers that aren't built in (a company gateway) without touching this repo |
 | `platform/` | `base.Platform` interface + `windows/` and `macos/` backends, shortcut parsing |
 | `integrations/` | Spreadsheet planner & formula safety, @mention parsing |
 | `voice/` | Read-aloud speaker (system / cloud voices), speech text helpers, wake word |
 | `ui/` | Theme, icons, widgets, vector parrot `rig`, desktop `parrot`, `notch`, `bubble`, `quickmenu`, `answercard`, `main_window` + `pages/`, `onboarding`, `provider_panel` |
+
+## How a request travels
+
+```
+ speak ─► Recorder (16 kHz, 50 ms blocks) ─► Segmenter (cuts at 360 ms pauses) ─► router.transcribe, one
+          core/audio.py                      core/pipeline.py                      request per phrase, in parallel
+                                                                                          │
+ release ─► last phrase arrives ─► plan (snippet? command? question?) ─► router.chat_hedged (clean-up)
+                                                                                          │
+                                              text typed at the cursor  ◄─────────────────┘
+
+ question ─► router.chat(on_text=…) ─► provider.chat_stream ─► card fills in as the answer is written
+                                                            └► finished answer ─► Speaker: sentences
+                                                               synthesised three at a time, played in order
+```
+
+- **Router** (`ai/router.py`): builds the chain of `provider:model` routes for a job (the user's pick, then every
+  connected provider in order), walks it on failure, benches what fails, and for commands asks a second route
+  when the first has said nothing for 8 s.
+- **Streaming** (`_LiveText` in the router): attempts report "the answer so far"; only one attempt is shown at a
+  time, so a retry or failover replaces the text instead of mixing two answers.
+- **What is not streamed yet:** speech-to-text (one request per phrase) and voices (one request per sentence).
+  See `CHECKLIST.md`, sections 3 and 4.
+
+## Logging
+
+`logs.setup()` writes `logs/parrot.log` in the data folder (2 MB, three old files kept):
+
+```
+2026-11-26 10:15:02.123 INFO    core.controller      [process] dictation done: total=968ms stt=253ms polish=0ms …
+```
+
+Modules use `log = logging.getLogger(__name__)`. Anything the user said or selected goes through `logs.said()`,
+which writes its size; `PARROT_DEBUG=1` writes the words and adds DEBUG lines.
 
 ## Threading rules
 
@@ -60,6 +95,6 @@ flow; the platform layer hides the OS; the AI router hides the vendor.
 
 ## Testing
 
-`pytest` (724 tests, offscreen, silent, no network): pure logic; the real controller on `tests/fakes.py`
+`pytest` (offscreen, silent, no network): pure logic; the real controller on `tests/fakes.py`
 (fake platform, fake AI router, recording UI); every UI surface built and painted in light and dark.
 CI runs the suite on macOS and Windows.

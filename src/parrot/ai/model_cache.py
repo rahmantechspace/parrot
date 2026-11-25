@@ -16,7 +16,7 @@ from pathlib import Path
 from .base import ModelInfo
 from .catalog import SPECS
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 MAX_AGE_S = 24 * 3600
 _lock = threading.Lock()
 

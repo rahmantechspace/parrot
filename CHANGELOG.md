@@ -5,7 +5,7 @@
 Parrot rebuilt as a vendor-neutral, cross-platform app.
 
 - **Windows and macOS** from one codebase (Qt). On MacBooks the parrot can live in the camera notch.
-- **Any AI provider:** OpenAI, Anthropic Claude, Google Gemini, Groq, xAI Grok, OpenRouter, Mistral, DeepSeek,
+- **Any AI provider:** Google Gemini, OpenAI, xAI Grok, Anthropic Claude, Groq, OpenRouter, Mistral, DeepSeek,
   Azure OpenAI, Ollama, LM Studio, any OpenAI-compatible server, and offline Whisper. Keys live in the OS keychain.
   Automatic failover between providers and models.
 - **New parrot:** a fully animated vector character (eyes follow you, beak talks, real wingbeats). The original
@@ -15,6 +15,11 @@ Parrot rebuilt as a vendor-neutral, cross-platform app.
 - Redesigned main window and first-run guide; light and dark mode; email sign-off is a setting.
 - Also: streaming dictation, per-app writing styles, workplace tone guard, spreadsheets by voice,
   @mentions in Teams and Outlook, "Hey Parrot", read-aloud, voice commands, 13 tuned languages.
+- **Answers appear as they are written:** the answer card fills in word by word instead of waiting for the whole
+  answer.
+- **Gemini, OpenAI and Grok first:** the three providers that do speech in, writing and speech out with one key
+  lead the provider lists. Grok now also does speech-to-text and read-aloud.
+- **Private logs:** what you say, dictate or select is never written to the log file, only its size.
 - **Updates and help:** Parrot checks for a new version at start and once a day; the notification and the About
   page's Download button open the download page. "Report a problem" (About) opens a GitHub issue pre-filled with
   the version, the system and the end of the log, with your home folder and any keys scrubbed; nothing is sent

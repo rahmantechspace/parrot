@@ -1,0 +1,66 @@
+"""Logging: one rotating file, one line format, and none of the user's words in it unless asked.
+
+    2026-11-26 10:15:02.123 INFO    core.controller      [process] dictation done: total=968ms stt=253ms ...
+    when                    level   part of Parrot       thread    what happened
+
+Every module logs through `logging.getLogger(__name__)`, so each line names the part of Parrot it came from.
+
+The log can travel: "Report a problem" puts its last lines into a public issue. What the user said, dictated or
+selected is therefore written as a size (`<12 words>`), never as text. Starting Parrot with `PARROT_DEBUG=1`
+logs the words themselves, at DEBUG level and to the terminal as well, for tracking down a problem on your own
+machine.
+"""
+
+from __future__ import annotations
+
+import logging
+import logging.handlers
+import os
+import sys
+import threading
+
+ROOT = "parrot"
+LINE = "%(asctime)s.%(msecs)03d %(levelname)-7s %(area)-20s [%(threadName)s] %(message)s"
+MAX_BYTES = 2_000_000
+KEPT_FILES = 3
+
+
+def verbose() -> bool:
+    """Is this a debugging run (PARROT_DEBUG set)?"""
+    return bool(os.environ.get("PARROT_DEBUG"))
+
+
+def said(text: str | None, limit: int = 60) -> str:
+    """Something the user said, wrote or selected, as it may appear in the log: its size, or (debugging runs
+    only) its first `limit` characters."""
+    text = text or ""
+    if verbose():
+        return repr(text[:limit])
+    words = len(text.split())
+    return f"<{words} word{'' if words == 1 else 's'}>"
+
+
+class _Line(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        record.area = record.name.removeprefix(ROOT + ".")
+        return super().format(record)
+
+
+def setup(log_file) -> None:
+    """Send everything under the "parrot" logger to `log_file` (rotated), and uncaught errors with it."""
+    logger = logging.getLogger(ROOT)
+    if logger.handlers:
+        return
+    logger.setLevel(logging.DEBUG if verbose() else logging.INFO)
+    line = _Line(LINE, datefmt="%Y-%m-%d %H:%M:%S")
+    to_file = logging.handlers.RotatingFileHandler(log_file, maxBytes=MAX_BYTES, backupCount=KEPT_FILES,
+                                                   encoding="utf-8")
+    to_file.setFormatter(line)
+    logger.addHandler(to_file)
+    if verbose() and sys.stderr:
+        to_terminal = logging.StreamHandler()
+        to_terminal.setFormatter(line)
+        logger.addHandler(to_terminal)
+    sys.excepthook = lambda *exc: logger.critical("uncaught exception", exc_info=exc)
+    threading.excepthook = lambda a: logger.critical("uncaught exception in %s", a.thread and a.thread.name,
+                                                     exc_info=(a.exc_type, a.exc_value, a.exc_traceback))

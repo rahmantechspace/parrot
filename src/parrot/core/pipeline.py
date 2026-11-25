@@ -22,10 +22,11 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from ..logs import said
 from . import engine
 from .audio import SAMPLE_RATE, SPEECH_THRESHOLD, to_wav
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 FRAME = int(SAMPLE_RATE * 0.03)       # 30 ms analysis frames
 BACKGROUND_RATIO = 0.3                # speech under ~30% of the user's own level (-10 dB) is background
@@ -262,7 +263,7 @@ class LiveSession:
                 text = ""
             why = engine.implausible_speech(text, res.seconds)
             if why:
-                log.info("segment %d dropped as invented: %s: %r", res.idx, why, text[:60])
+                log.info("segment %d dropped as invented: %s: %s", res.idx, why, said(text))
                 text = ""
             res.text = text
         except Exception as e:  # recorded; caller decides on fallback
@@ -270,7 +271,7 @@ class LiveSession:
             log.warning("segment %d stt failed: %s", res.idx, e)
         res.ms = int((time.perf_counter() - t0) * 1000)
         res.done = True
-        log.info("segment %d (%.1fs audio) -> %dms: %r", res.idx, res.seconds, res.ms, res.text[:60])
+        log.info("segment %d (%.1fs audio) -> %dms: %s", res.idx, res.seconds, res.ms, said(res.text))
         if self._cancelled:
             return
         self.on_update(self.text_so_far())

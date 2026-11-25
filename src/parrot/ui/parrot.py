@@ -32,7 +32,7 @@ from . import effects, icons, theme
 from .floating import FloatingWindow
 from .theme import p, qcolor
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 W, H = 216, 204          # window (logical px)
 BIRD = 118               # bird frame size

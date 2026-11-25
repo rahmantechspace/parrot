@@ -13,7 +13,7 @@ from typing import Any
 
 import ApplicationServices as AS
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 TIMEOUT_S = 0.25
 _manual_done: set[int] = set()

@@ -22,7 +22,7 @@ copies the block into a bounded queue -> a worker thread runs the detector.
 (closing is the safest across audio drivers and turns the mic indicator off).
 A watchdog reopens the stream with exponential backoff if the device fails or
 stops delivering audio (mic unplugged, driver reset).  Nothing here raises into
-the app; problems are logged to ``logging.getLogger("parrot")``.
+the app; problems are logged to the ``parrot.voice.wakeword`` logger.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ from pathlib import Path
 
 import numpy as np
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 SAMPLE_RATE = 16000
 STEP = 1280                 # 80 ms: one embedding per step

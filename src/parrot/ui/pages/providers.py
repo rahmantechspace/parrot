@@ -16,7 +16,7 @@ from ..provider_panel import KeyPasteBox, ProviderCard
 from ..widgets import SettingRow, Toggle, label
 from .base import Page
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 BUILT_IN = "__system__"                # "provider" choice for reading aloud with the computer's own voices
 
 MAIN, MORE, LOCAL = catalog.GROUPS["main"], catalog.GROUPS["more"], catalog.GROUPS["local"]

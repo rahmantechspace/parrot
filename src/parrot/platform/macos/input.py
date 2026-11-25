@@ -23,7 +23,7 @@ from ...core.richtext import text_to_html, wants_html
 from ..base import InsertResult
 from . import ax
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 kVK = {"a": 0, "c": 8, "v": 9, "x": 7, "z": 6, "return": 36, "tab": 48, "delete": 51, "escape": 53,
        "forward_delete": 117, "up": 126, "down": 125}

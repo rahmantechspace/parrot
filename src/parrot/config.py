@@ -21,7 +21,7 @@ from typing import Any
 
 from . import APP_NAME
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 IS_WINDOWS = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"

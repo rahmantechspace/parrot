@@ -27,7 +27,7 @@ from concurrent.futures import TimeoutError as _FutTimeout
 
 from . import lang as _lang
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 LABELS = ("edit", "write", "answer", "sheet")
 
@@ -456,8 +456,9 @@ class AssistantSession:
             self._trim()
 
     # asking -------------------------------------------------------------------
-    def ask(self, question: str, selection: str = "", app_label: str = "", ai=None, model=None) -> str:
-        """Start a new conversation and answer `question`."""
+    def ask(self, question: str, selection: str = "", app_label: str = "", ai=None, model=None,
+            on_text=None) -> str:
+        """Start a new conversation and answer `question`. `on_text(answer so far)` follows the writing."""
         with self._lock:
             self.reset()
             self.selection = (selection or "").strip()
@@ -466,16 +467,16 @@ class AssistantSession:
                 self.ai = ai
             if model:
                 self.model = model
-        return self._turn(question, first=True)
+        return self._turn(question, first=True, on_text=on_text)
 
-    def follow_up(self, question: str, selection: str | None = None) -> str:
+    def follow_up(self, question: str, selection: str | None = None, on_text=None) -> str:
         """Continue the conversation. A non-empty `selection` replaces the context."""
         with self._lock:
             if selection:
                 self.selection = selection.strip()
-        return self._turn(question, first=False)
+        return self._turn(question, first=False, on_text=on_text)
 
-    def _turn(self, question: str, first: bool) -> str:
+    def _turn(self, question: str, first: bool, on_text=None) -> str:
         question = (question or "").strip()
         with self._lock:
             gen = self._gen
@@ -498,9 +499,10 @@ class AssistantSession:
                 user = f"Conversation so far:\n{convo}\n\nUser's follow-up question: {question}"
             else:
                 user = question
-            answer = (ai.chat(model, system, user, max_tokens=self.MAX_TOKENS, timeout=self.TIMEOUT) or "").strip()
-            from .engine import no_dashes
-            answer = no_dashes(_tidy(answer)) or "Sorry, I couldn't come up with an answer."
+            more = {"on_text": lambda text: on_text(presentable(text))} if on_text else {}
+            answer = (ai.chat(model, system, user, max_tokens=self.MAX_TOKENS, timeout=self.TIMEOUT, **more)
+                      or "").strip()
+            answer = presentable(answer) or "Sorry, I couldn't come up with an answer."
         with self._lock:
             if gen == self._gen:           # not reset while we were waiting
                 self._messages.append({"role": "user", "content": question})
@@ -521,6 +523,13 @@ def _question_language(question: str) -> str | None:
         return name
     except Exception:
         return None
+
+
+def presentable(text: str) -> str:
+    """An answer (or the part written so far) as the card shows it: no headings, no code-fence wrapper, no
+    dashes. The same clean-up for the finished answer and for every step on the way, so the text never jumps."""
+    from .engine import no_dashes
+    return no_dashes(_tidy(text))
 
 
 def _tidy(text: str) -> str:

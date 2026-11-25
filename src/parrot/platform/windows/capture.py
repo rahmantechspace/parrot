@@ -14,7 +14,7 @@ from PIL import Image
 
 from ...core.imaging import downscale
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 # =========================================================================== capture
 

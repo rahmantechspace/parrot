@@ -15,7 +15,7 @@ import numpy as np
 
 from ..base import SystemVoice
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 RATE = 22050
 _LINE = re.compile(r"^(?P<name>.+?)\s+(?P<locale>[a-z]{2,3}[_-][A-Za-z0-9]+)\s+#")
 

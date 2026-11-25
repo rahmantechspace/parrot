@@ -16,9 +16,10 @@ import time
 
 from ...integrations.mentions import best_match, candidate_name
 from ...integrations.sheets import col_to_idx, idx_to_col, to_tsv
+from ...logs import said
 from . import ax
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 
 # --------------------------------------------------------------------------- AppleScript
@@ -193,16 +194,16 @@ class AxPicker:
                 last, stable_since = ids, time.time()
             time.sleep(0.1)
         if not fresh:
-            log.info("mentions: no suggestions appeared for %r", name)
+            log.info("mentions: no suggestions appeared for %s", said(name))
             return False
         i = best_match(name, [nm for _, nm, _ in fresh])
         if i is None:
-            log.info("mentions: no suggestion clearly matches %r", name)
+            log.info("mentions: no suggestion clearly matches %s", said(name))
             return False
         _, label, el = fresh[i]
         for action in ("AXPress", "AXPick", "AXConfirm"):
             if action in ax.actions(el) and ax.press(el, action):
-                log.info("mentions: picked %r via %s", candidate_name(label)[:40], action)
+                log.info("mentions: picked %s via %s", said(candidate_name(label), 40), action)
                 time.sleep(0.15)
                 return True
         log.info("mentions: suggestion can't be pressed - left as text")

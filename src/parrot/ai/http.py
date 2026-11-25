@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
+from collections.abc import Iterator
 from typing import Any
 
 import requests
@@ -13,7 +15,7 @@ from requests.adapters import HTTPAdapter
 from .. import __version__
 from .errors import AIError, AuthError, ModelError, NetworkError, QuotaError, RateLimitError, RetryableError
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 _local = threading.local()
 _shared: requests.Session | None = None
@@ -76,17 +78,16 @@ def raise_for(r: requests.Response, provider: str, model: str = "") -> None:
     if r.status_code == 429:
         # A rate limit: this model is busy or over its limit for now, the account is fine. Rest it for as long
         # as the provider says (a header, or "retry in 34s" in the answer); daily limits rest for an hour.
-        import re as _re
         retry = None
         try:
             retry = float((getattr(r, "headers", None) or {}).get("retry-after"))
         except (TypeError, ValueError):
             pass
         if retry is None:
-            m = _re.search(r'"retrydelay":\s*"(\d+(?:\.\d+)?)s"', whole) or \
-                _re.search(r"(?:retry|try again) in (\d+(?:\.\d+)?)\s*s", whole)
+            m = re.search(r'"retrydelay":\s*"(\d+(?:\.\d+)?)s"', whole) or \
+                re.search(r"(?:retry|try again) in (\d+(?:\.\d+)?)\s*s", whole)
             retry = float(m.group(1)) if m else 30.0
-        if _re.search(r"per ?day|daily", whole):
+        if re.search(r"per ?day|daily", whole):
             retry = 3600.0
         raise RateLimitError(f"{name}'s limit for {model or 'this model'} is used up for now.",
                              retry_s=max(5.0, min(retry, 3600.0)), **kw)
@@ -124,6 +125,50 @@ def post_json(url: str, body: dict, headers: dict, provider: str, model: str = "
     except ValueError as e:
         raise AIError(f"{provider_display(provider)} sent an answer Parrot couldn't read.", provider=provider,
                       model=model) from e
+
+
+def post_events(url: str, body: dict, headers: dict, provider: str, model: str = "",
+                timeout: float = 30) -> requests.Response:
+    """POST for an answer that is streamed back as server-sent events; read it with `events`. Errors the
+    provider reports before it starts writing are raised here, like any other request."""
+    return request("POST", url, provider, model, timeout, json=body, headers={**headers, "Accept": "text/event-stream"},
+                   stream=True)
+
+
+def events(r: requests.Response, provider: str, model: str = "") -> Iterator[dict]:
+    """The JSON objects of a server-sent event stream, each as soon as it arrives.
+
+    Bytes are taken from the socket as they come (`iter_lines` would hold them back until its buffer fills,
+    which is exactly the delay streaming is meant to remove)."""
+    name = provider_display(provider)
+    pending = b""
+    try:
+        for chunk in r.iter_content(chunk_size=None):
+            pending += chunk
+            *lines, pending = pending.split(b"\n")
+            for raw in lines:
+                line = raw.strip()
+                if not line.startswith(b"data:"):
+                    continue                                  # comments, event names, keep-alives
+                data = line[5:].strip()
+                if data == b"[DONE]":
+                    return
+                try:
+                    event = json.loads(data)
+                except ValueError:
+                    continue
+                if isinstance(event, dict):
+                    if event.get("error"):
+                        detail = _message_from_body(json.dumps(event))
+                        raise RetryableError(f"{name} stopped while answering: {detail}", provider=provider,
+                                             model=model)
+                    yield event
+    except requests.exceptions.Timeout as e:
+        raise RetryableError(f"{name} took too long to answer.", provider=provider, model=model) from e
+    except requests.exceptions.RequestException as e:
+        raise RetryableError(f"{name} stopped while answering.", provider=provider, model=model) from e
+    finally:
+        r.close()
 
 
 def provider_display(provider_id: str) -> str:

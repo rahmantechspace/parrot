@@ -22,7 +22,7 @@ import time
 from collections.abc import Callable
 from difflib import SequenceMatcher
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 TOKEN = "{{{{M{}}}}}"                       # TOKEN.format(1) -> "{{M1}}"
 _TOKEN_RE = re.compile(r"\{\{M(\d+)\}\}")

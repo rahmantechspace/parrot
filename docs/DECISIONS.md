@@ -15,4 +15,7 @@
 | 4 Oct 2026 | **Notch mode** on Macs with a camera notch: the parrot peeks out of the notch | User request; geometry from `NSScreen.auxiliaryTopLeft/RightArea` |
 | 4 Oct 2026 | Keep Excel automation and Teams/Outlook @mentions on both OSes (macOS via AppleScript / Accessibility) | Core value for office users |
 | 4 Oct 2026 | 2.0 adds: quick actions on selection, context-aware replies, auto-learn from edits, voice launcher/app actions, file transcription, clipboard-free typing on Mac | Daily-driver value |
+| 26 Nov 2026 | **Gemini, OpenAI and Grok are offered first** | Each covers speech in, writing, screen questions and speech out with one key, and each has a live (socket) voice API to grow into |
+| 26 Nov 2026 | **The log never holds the user's words** (sizes only; `PARROT_DEBUG=1` to see them) | The log is attached to public problem reports |
+| 26 Nov 2026 | **No test requests, also when verifying new provider code**: built from the documentation, covered by tests, ticked in `CHECKLIST.md` only once seen on a real request | The user pays for every request |
 | 6 Oct 2026 | **Extension hook, not a fork**, for company builds: `parrot_ext.register(add_spec)` + `PARROT_EXT_SRC` in the PyInstaller spec | A company-specific provider and its build can live in a separate private repo; this repo stays vendor-neutral and gets every fix once |

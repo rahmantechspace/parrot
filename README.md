@@ -4,7 +4,7 @@ Voice dictation and assistant for **Windows and macOS** that works in every app.
 **"Hey Parrot"**), speak naturally, pause — polished text appears where your cursor is, written in the style of
 the app you're in. Ask questions, edit selected text by voice, fill spreadsheets, tag colleagues, launch apps.
 
-**Bring any AI:** OpenAI, Anthropic Claude, Google Gemini, Groq, xAI Grok, OpenRouter, Mistral, DeepSeek,
+**Bring any AI:** Google Gemini, OpenAI, xAI Grok, Anthropic Claude, Groq, OpenRouter, Mistral, DeepSeek,
 Azure OpenAI, any OpenAI-compatible server, or fully **offline** (Whisper + Ollama / LM Studio).
 
 > Status: 2.0 in active development — see [`docs/STATUS.md`](docs/STATUS.md).
@@ -45,7 +45,7 @@ python3 -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts
 pip install -e ".[dev]"
 python -m parrot                                         # run from source
 pytest                                                   # tests
-ruff check src tests                                     # lint
+ruff check                                               # lint
 python scripts/build.py                                  # build the app for this OS (see packaging/)
 ```
 
@@ -56,9 +56,10 @@ Optional offline speech-to-text: `pip install -e ".[local]"`.
 ```
 src/parrot/
   app.py              Qt application: windows, tray/menu bar, single instance, wiring
+  logs.py             the log file: one format, a logger per module, your words kept out
   core/               controller (sessions, routing) + pure logic: prompts, languages, voice commands,
                       launcher, quick actions, workplace guard, VAD pipeline, files
-  ai/                 vendor-neutral providers, router (failover, hedging), usage & cost
+  ai/                 vendor-neutral providers, router (failover, hedging, streamed answers), usage & cost
   platform/           OS integration behind one interface: windows/ (Win32, UIA, COM) and macos/ (Carbon,
                       Accessibility, AppleScript)
   integrations/       spreadsheets (formula planner + safety), @mentions
@@ -67,7 +68,8 @@ src/parrot/
                       onboarding
 ```
 
-More: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md).
+More: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md) ·
+release checklist: [`docs/CHECKLIST.md`](docs/CHECKLIST.md).
 
 ## Credits
 

@@ -17,7 +17,7 @@ from typing import Any
 from . import model_cache
 from .errors import AIError, ModelError
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 
 def _get(body: dict, path: str) -> tuple[dict | None, str]:

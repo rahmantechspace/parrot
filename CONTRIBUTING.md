@@ -16,7 +16,7 @@ python3 -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts
 pip install -e ".[dev]"
 python -m parrot                                         # run from source
 pytest                                                   # the suite runs offline, no keys needed
-ruff check src tests                                     # must pass
+ruff check                                               # must pass
 ```
 
 - Every change comes with tests. The suite never talks to a real AI provider: use the fakes in `tests/fakes.py`.

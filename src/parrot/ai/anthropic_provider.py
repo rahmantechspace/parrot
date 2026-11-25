@@ -16,7 +16,7 @@ import threading
 from .base import COMMAND, POLISH, VISION, ChatResult, ModelInfo, Provider, Usage
 from .errors import AIError, AuthError, ModelError, NetworkError, QuotaError, RefusalError, RetryableError
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 
 # Models with adaptive thinking + effort, where temperature is not accepted.
 _EFFORT = re.compile(r"claude-(opus-(4-[5-9]|5)|sonnet-5|fable|mythos)", re.I)
@@ -79,9 +79,10 @@ class AnthropicProvider(Provider):
                                              "data": base64.standard_b64encode(m.image).decode("ascii")}},
                 {"type": "text", "text": m.text}]
 
-    def chat(self, model, system, messages, max_tokens=2000, timeout=45, job=COMMAND) -> ChatResult:
-        msgs = [{"role": m.role, "content": self._content(m)} for m in messages]
-        kw: dict = {"model": model, "system": system or None, "messages": msgs}
+    def _request(self, model: str, system: str, messages, max_tokens: int, job: str) -> dict:
+        kw: dict = {"model": model, "messages": [{"role": m.role, "content": self._content(m)} for m in messages]}
+        if system:
+            kw["system"] = system
         if _EFFORT.search(model):
             # Thinking counts toward max_tokens: leave room for it.
             kw["max_tokens"] = max(4000, max_tokens * 2)
@@ -89,8 +90,19 @@ class AnthropicProvider(Provider):
         else:
             kw["max_tokens"] = max_tokens
             kw["temperature"] = 0.1 if job == POLISH else 0.2
-        if kw["system"] is None:
-            kw.pop("system")
+        return kw
+
+    def _result(self, resp, model: str) -> ChatResult:
+        if getattr(resp, "stop_reason", None) == "refusal":
+            raise RefusalError("Claude declined that request.", provider=self.id, model=model)
+        text = "".join(getattr(b, "text", "") for b in resp.content if getattr(b, "type", "") == "text")
+        u = getattr(resp, "usage", None)
+        usage = Usage(int(getattr(u, "input_tokens", 0) or 0), int(getattr(u, "output_tokens", 0) or 0))
+        return ChatResult(text=text.strip(), model=getattr(resp, "model", model) or model, provider=self.id,
+                          usage=usage)
+
+    def chat(self, model, system, messages, max_tokens=2000, timeout=45, job=COMMAND) -> ChatResult:
+        kw = self._request(model, system, messages, max_tokens, job)
         client = self.client().with_options(timeout=timeout)
         try:
             if _FALLBACK.search(model):
@@ -99,13 +111,24 @@ class AnthropicProvider(Provider):
                 resp = client.messages.create(**kw)
         except Exception as e:
             raise self._map_error(e, model) from e
-        if getattr(resp, "stop_reason", None) == "refusal":
-            raise RefusalError("Claude declined that request.", provider=self.id, model=model)
-        text = "".join(getattr(b, "text", "") for b in resp.content if getattr(b, "type", "") == "text")
-        u = getattr(resp, "usage", None)
-        usage = Usage(int(getattr(u, "input_tokens", 0) or 0), int(getattr(u, "output_tokens", 0) or 0))
-        return ChatResult(text=text.strip(), model=getattr(resp, "model", model) or model, provider=self.id,
-                          usage=usage)
+        return self._result(resp, model)
+
+    def chat_stream(self, model, system, messages, on_text, max_tokens=2000, timeout=45, job=COMMAND) -> ChatResult:
+        kw = self._request(model, system, messages, max_tokens, job)
+        client = self.client().with_options(timeout=timeout)
+        try:
+            if _FALLBACK.search(model):
+                opened = client.beta.messages.stream(betas=[FALLBACK_BETA], fallbacks="default", **kw)
+            else:
+                opened = client.messages.stream(**kw)
+            with opened as stream:
+                for piece in stream.text_stream:
+                    if piece:
+                        on_text(piece)
+                resp = stream.get_final_message()
+        except Exception as e:
+            raise self._map_error(e, model) from e
+        return self._result(resp, model)
 
     def list_models(self, timeout=15) -> list[ModelInfo]:
         try:

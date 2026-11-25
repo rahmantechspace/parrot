@@ -1,11 +1,10 @@
-"""Parrot application: Qt app, logging, single instance, tray / menu bar, and wiring between the controller
+"""Parrot application: Qt app, single instance, tray / menu bar, and wiring between the controller
 (background threads) and the UI (main thread)."""
 
 from __future__ import annotations
 
 import json
 import logging
-import logging.handlers
 import os
 import signal
 import sys
@@ -17,31 +16,14 @@ from PySide6.QtGui import QAction, QCursor, QGuiApplication, QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from . import APP_NAME, __version__, config, qtutil
+from . import APP_NAME, __version__, config, logs, qtutil
 from . import platform as _platform
 from .core import support
 from .ui import theme
 from .ui.floating import native_windows
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 INSTANCE_KEY = f"parrot-voice-{os.getuid() if hasattr(os, 'getuid') else os.environ.get('USERNAME', 'user')}"
-
-
-# =========================================================================== logging
-def setup_logging() -> None:
-    logger = logging.getLogger("parrot")
-    if logger.handlers:
-        return
-    logger.setLevel(logging.DEBUG if os.environ.get("PARROT_DEBUG") else logging.INFO)
-    fh = logging.handlers.RotatingFileHandler(config.log_dir() / "parrot.log", maxBytes=2_000_000, backupCount=3,
-                                              encoding="utf-8")
-    fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(threadName)s %(message)s"))
-    logger.addHandler(fh)
-    if sys.stderr and os.environ.get("PARROT_DEBUG"):
-        logger.addHandler(logging.StreamHandler())
-    sys.excepthook = lambda *exc: logger.critical("uncaught exception", exc_info=exc)
-    threading.excepthook = lambda a: logger.critical("uncaught exception in %s", a.thread and a.thread.name,
-                                                     exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
 
 
 # =========================================================================== bridge
@@ -53,6 +35,7 @@ class Bridge(QObject):
     s_live = Signal(str)
     s_thinking = Signal(str, str, str)
     s_answer = Signal(str, str)
+    s_writing = Signal(str)
     s_progress = Signal(str)
     s_error = Signal(str)
     s_history = Signal()
@@ -71,6 +54,9 @@ class Bridge(QObject):
 
     def answer_thinking(self, question, app_label, preview=""):
         self.s_thinking.emit(question or "", app_label or "", preview or "")
+
+    def answer_writing(self, text):
+        self.s_writing.emit(text or "")
 
     def answer(self, text, kind="answer"):
         self.s_answer.emit(text or "", kind)
@@ -249,6 +235,7 @@ class ParrotApp(QObject):
         b.s_live.connect(self._on_live, q)
         b.s_thinking.connect(self._on_thinking, q)
         b.s_answer.connect(self._on_answer, q)
+        b.s_writing.connect(self._on_writing, q)
         b.s_progress.connect(self._on_progress, q)
         b.s_error.connect(self._on_answer_error, q)
         b.s_history.connect(self._on_history, q)
@@ -298,6 +285,11 @@ class ParrotApp(QObject):
     @Slot(str, str)
     def _on_answer(self, text, kind):
         self._card_obj().show_answer(text, kind)
+
+    @Slot(str)
+    def _on_writing(self, text):
+        if self.card is not None and self.card.alive:        # closed while the answer was coming: stay closed
+            self.card.show_writing(text)
 
     @Slot(str)
     def _on_progress(self, text):
@@ -808,7 +800,7 @@ def _serve_instance(app: ParrotApp) -> QLocalServer:
 # =========================================================================== main
 def main(argv: list | None = None) -> int:
     argv = list(sys.argv if argv is None else argv)
-    setup_logging()
+    logs.setup(config.log_dir() / "parrot.log")
     log.info("Parrot %s starting on %s (Python %s)", __version__, sys.platform, sys.version.split()[0])
     QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     qapp = QApplication(argv)

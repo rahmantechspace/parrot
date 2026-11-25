@@ -22,7 +22,7 @@ from ...apps import AppContext
 from ...core.richtext import cf_html_bytes, text_to_html, wants_html
 from ..base import InsertResult
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 # Private handle: other modules set argtypes on the shared windll.user32, which must not clash here.
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.windll.kernel32

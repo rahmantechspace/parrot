@@ -21,7 +21,7 @@ from ..base import HotkeyBackend
 from ..hotkeys import HotkeyError, format_combo, parse_combo
 from .input import key_is_down, send_menu_mask
 
-log = logging.getLogger("parrot")
+log = logging.getLogger(__name__)
 user32 = ctypes.windll.user32
 kernel32 = ctypes.windll.kernel32
 
