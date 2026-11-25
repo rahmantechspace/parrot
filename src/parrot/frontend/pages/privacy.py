@@ -5,12 +5,13 @@ from __future__ import annotations
 import sys
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QHBoxLayout, QMessageBox, QVBoxLayout
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QMessageBox, QVBoxLayout
 
 from parrot.backend import platform as _platform
 from parrot.backend.platform.base import PERMISSIONS
 from parrot.frontend.pages.base import Page
 from parrot.frontend.widgets import Button, Pill, SettingRow, Toggle, label
+from parrot.history import KEEP_CHOICES
 
 PERM_TITLES = {"microphone": "Microphone", "accessibility": "Accessibility (type for you)",
                "screen": "Screen recording", "automation": "Automation (Excel, Mail…)"}
@@ -57,6 +58,13 @@ class PrivacyPage(Page):
                               "you had copied.", Toggle(bool(s.get("restore_clipboard", True)),
                                                         lambda on: s.set("restore_clipboard", on))))
         data = self.card("Your data")
+        keep = QComboBox()
+        for days, text in KEEP_CHOICES.items():
+            keep.addItem(text, days)
+        keep.setCurrentIndex(max(0, keep.findData(int(s.get("history_keep_days", 90) or 0))))
+        keep.currentIndexChanged.connect(lambda _i: self._keep_history(keep.currentData()))
+        data.add(SettingRow("Keep history for", "What Parrot typed and answered, as text on this computer. Your "
+                            "voice is never saved. Older entries are deleted by themselves.", keep))
         row = QHBoxLayout()
         row.addWidget(Button("Show data folder", "secondary", "external",
                              lambda: self.plat.reveal_file(self.app.paths.settings)))
@@ -79,10 +87,15 @@ class PrivacyPage(Page):
         self._asked.add(name)
         self.app.request_permission(name)
 
+    def _keep_history(self, days: int):
+        self.settings.set("history_keep_days", int(days))
+        self.app.history.prune(int(days))
+        self.app.refresh_ui()
+
     def _clear_history(self):
         if QMessageBox.question(self, "Clear history", "Delete all of Parrot's history? This can't be undone.") \
                 == QMessageBox.StandardButton.Yes:
-            self.app.history.set("items", [])
+            self.app.history.clear()
             self.app.refresh_ui()
 
     def refresh(self):

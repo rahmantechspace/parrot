@@ -25,6 +25,9 @@ def _when(ts: float) -> str:
     return time.strftime("%d %b %H:%M", t)
 
 
+SHOWN = 150                    # entries on the page at once; search reaches all of them
+
+
 class FixDialog(QDialog):
     def __init__(self, parent, item, ctrl):
         super().__init__(parent)
@@ -50,8 +53,7 @@ class FixDialog(QDialog):
         if not fixes:
             self.result.setText("No word changes found.")
             return
-        item["text"] = self.edit.toPlainText()
-        ctrl.history.save()
+        ctrl.history.set_text(item["id"], self.edit.toPlainText())
         self.accept()
 
 
@@ -76,16 +78,10 @@ class HistoryPage(Page):
 
     def refresh(self):
         clear_layout(self.list)
-        q = self.search.text().strip().lower()
-        items = self.app.history.get("items") or []
-        shown = 0
-        for item in items:
-            if q and q not in (item.get("text") or "").lower() and q not in (item.get("raw") or "").lower():
-                continue
+        q = self.search.text().strip()
+        shown = self.app.history.recent(SHOWN, query=q)
+        for item in shown:
             self.list.addWidget(self._row(item))
-            shown += 1
-            if shown >= 150:
-                break
         if not shown:
             self.list.addWidget(label("Nothing here yet." if not q else "No matches.", "callout"))
 
@@ -128,10 +124,7 @@ class HistoryPage(Page):
             self.app.refresh_ui()
 
     def _delete(self, item):
-        items = self.app.history.get("items") or []
-        if item in items:
-            items.remove(item)
-            self.app.history.save()
+        self.app.history.delete(item["id"])
         self.refresh()
 
 

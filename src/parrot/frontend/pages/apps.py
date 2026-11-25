@@ -144,8 +144,8 @@ class AppsPage(Page):
     # ---------------------------------------------------------------- data
     def _apps(self) -> list[str]:
         keys = list(self.rules.all_apps().keys())
-        for it in self.app.history.get("items", []) if hasattr(self.app, "history") else []:
-            k = (it.get("app") or "").strip().lower()
+        for used in self.app.history.apps() if hasattr(self.app, "history") else []:
+            k = used.strip().lower()
             if k and k in KNOWN_APPS and k not in keys and k not in ("desktop",):
                 keys.append(k)
         for k in STARTERS:

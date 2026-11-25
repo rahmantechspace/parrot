@@ -1552,10 +1552,7 @@ class Controller:
         return fixes
 
     def last_dictation(self) -> dict | None:
-        for it in self.history.get("items", []):
-            if it.get("mode") == "dictate":
-                return it
-        return None
+        return self.history.latest(mode="dictate")
 
     def learn_from_selection(self) -> None:
         time.sleep(0.25)
@@ -1656,17 +1653,13 @@ class Controller:
     # ================================================================== history
     def _record(self, mode, app, persona, raw, text, spoken_s, words, before=None, stt_ms=0, polish_ms=0,
                 total_ms=0, via=None) -> None:
-        item = {"id": uuid.uuid4().hex[:10], "ts": time.time(), "mode": mode, "app": app,
+        item = {"mode": mode, "app": app,
                 "proc": self.processing_app or "", "persona": persona["name"] if persona else None, "raw": raw,
                 "text": text, "seconds": round(spoken_s, 1), "stt_ms": stt_ms, "polish_ms": polish_ms,
                 "total_ms": total_ms, "via": via}
         if before:
             item["before"] = before[:4000]
-        with self.history.lock:
-            items = self.history.data.setdefault("items", [])
-            items.insert(0, item)
-            del items[1000:]
-            self.history.save()
+        self.history.add(item)
         with self.settings.lock:
             stats = self.settings.data.setdefault("stats", {})
             if mode == "dictate":

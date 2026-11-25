@@ -147,7 +147,7 @@ class HomePage(Page):
         self.s_wpm.value.setText(f"{(words / (secs / 60)):.0f}" if secs > 30 else "0")
         self.s_cmds.value.setText(str(st.get("commands", 0)))
         clear_layout(self.recent_list)
-        items = (self.app.history.get("items") or [])[:4]
+        items = self.app.history.recent(4)
         if not items:
             self.recent_list.addWidget(label("Nothing yet. Your dictations will show up here.", "callout"))
         for it in items:

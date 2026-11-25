@@ -85,6 +85,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "spoken_languages": [],
     "autostop": True,
     "autostop_pause": 1.5,
+    "history_keep_days": 90,           # history older than this is deleted (0 = keep for ever)
     "live_typing": False,
     "restore_clipboard": True,
     "pinned_persona": None,
@@ -298,7 +299,8 @@ class Paths:
         self.settings = self.root / "settings.json"
         self.personas = self.root / "personas.json"
         self.memory = self.root / "memory.json"
-        self.history = self.root / "history.json"
+        self.history = self.root / "history.json"          # earlier versions; imported into history_db once
+        self.history_db = self.root / "history.db"
         self.rules = self.root / "rules.json"
         self.usage = self.root / "usage.json"
         self.models = self.root / "models.json"
@@ -309,8 +311,9 @@ def load_all(paths: Paths | None = None):
     settings = Store(paths.settings, DEFAULT_SETTINGS)
     personas = Store(paths.personas, {"personas": DEFAULT_PERSONAS})
     memory = Store(paths.memory, DEFAULT_MEMORY)
-    history = Store(paths.history, {"items": []})
     migrate(settings, personas)
+    from parrot.history import History
+    history = History(paths.history_db, legacy_json=paths.history, keep_days=settings.get("history_keep_days", 90))
     return settings, personas, memory, history
 
 

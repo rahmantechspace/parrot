@@ -328,7 +328,7 @@ def test_dictation_is_polished_and_inserted(ctrl, monkeypatch):
     ctrl.router.polish = "The meeting is at six."
     ctrl._process_inner(np.zeros(16000, dtype=np.int16), "dictate", app("notepad.exe"), None, time.perf_counter())
     assert ctrl.plat.inserted == ["The meeting is at six."]
-    item = ctrl.history.get("items")[0]
+    item = ctrl.history.latest()
     assert item["mode"] == "dictate" and item["text"] == "The meeting is at six."
     assert ctrl.ui.shown("done")
 
@@ -381,7 +381,7 @@ def test_question_goes_to_answer_card_not_the_document(ctrl, monkeypatch):
                       time.perf_counter())
     assert "April had the highest sales." in ctrl.ui.answers()
     assert ctrl.plat.inserted == []
-    assert ctrl.history.get("items")[0]["mode"] == "answer"
+    assert ctrl.history.latest()["mode"] == "answer"
 
 
 def test_edit_command_replaces_the_selection(ctrl):

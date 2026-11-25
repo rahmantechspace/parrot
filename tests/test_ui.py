@@ -767,7 +767,7 @@ def test_quick_menu_keeps_everything_the_first_version_had(qapp, ctrl):
     assert len(m.findChildren(Toggle)) == 4                   # read aloud, see screen, Hey Parrot, sounds
     m._copy_last()
     assert ctrl.ui.shown("info")[-1][2] == "Nothing dictated yet"
-    ctrl.history.data.setdefault("items", []).insert(0, {"mode": "dictate", "text": "Ship it on Friday."})
+    ctrl.history.add({"mode": "dictate", "text": "Ship it on Friday."})
     m._copy_last()
     assert ctrl.plat.clipboard == "Ship it on Friday."
     m._toggle("wake_word", True)
