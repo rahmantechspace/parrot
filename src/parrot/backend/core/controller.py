@@ -17,6 +17,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
+from parrot import logs
 from parrot.apps import EMPTY, AppContext, is_chat
 from parrot.backend import platform as _platform
 from parrot.backend.ai import COMMAND, POLISH, STT, VISION, AIError, AIRouter, NetworkError, NoProviderError
@@ -351,7 +352,7 @@ class Controller:
             log.info("Esc not available while listening: %s", err)
         if style == "toggle":
             self._became_hands_free()
-        threading.Thread(target=self._watchdog, args=(sid,), daemon=True, name="watchdog").start()
+        threading.Thread(target=logs.in_session(sid, self._watchdog), args=(sid,), daemon=True, name="watchdog").start()
         return True
 
     def _became_hands_free(self) -> None:
@@ -526,10 +527,11 @@ class Controller:
         typed: list = []
         self._live_clip_saved = None
         hint, codes = self._stt_hint(self.target), lang.spoken_languages(self.settings)
-        self.live_session = LiveSession(
-            lambda wav, h=hint, c=codes: self.router.transcribe(wav, h, c),
-            on_update=lambda text, s=sid: self._on_live_text(s, text),
-            on_ordered_segment=lambda i, t, typed=typed: self._on_live_segment(typed, t))
+        with logs.session(sid):                      # its threads log as part of this session
+            self.live_session = LiveSession(
+                lambda wav, h=hint, c=codes: self.router.transcribe(wav, h, c),
+                on_update=lambda text, s=sid: self._on_live_text(s, text),
+                on_ordered_segment=lambda i, t, typed=typed: self._on_live_segment(typed, t))
         self.live_session.typed = typed
         try:
             self.recorder.start(on_block=self.live_session.feed)
@@ -607,31 +609,40 @@ class Controller:
         samples = self.recorder.stop()
         live, self.live_session = self.live_session, None
         self._cue("stop")
-        threading.Thread(target=self._process, args=(samples, mode, self.target, live, released, sid, wake),
-                         daemon=True, name="process").start()
+        threading.Thread(target=logs.in_session(sid, self._process),
+                         args=(samples, mode, self.target, live, released, sid, wake), daemon=True,
+                         name="process").start()
 
     # ================================================================== processing
     def _process(self, samples, mode, target, live, released, sid, wake=False) -> None:
         with self.job_lock:
             self.processing_sid = sid
             self.processing_app = target.key
+            failed = ""                                     # why this session did not finish, for its last line
             try:
                 self._process_inner(samples, mode, target, live, released, wake=wake)
             except NetworkError as e:
-                log.warning("AI unreachable: %s", e)
+                failed = f"offline, recording kept for later ({e})"
                 self._keep_for_later(samples, target)
             except NoProviderError as e:
+                failed = f"no AI provider set up ({e})"
                 self.ui.show("error", "Set up an AI provider", str(e), duration=6)
                 self._cue("error")
             except AIError as e:
-                log.warning("AI error: %s", e)
+                failed = f"AI error from {e.provider or '?'}:{e.model or '?'} ({e})"
                 self.ui.show("error", "Couldn't finish that", str(e)[:120], duration=6)
                 self._cue("error")
             except Exception as e:
+                failed = f"{type(e).__name__} ({e})"
                 log.exception("processing failed")
                 self.ui.show("error", "Something went wrong", str(e)[:100], duration=5)
                 self._cue("error")
             finally:
+                took_ms = int((time.perf_counter() - released) * 1000)
+                if failed:
+                    log.warning("session ended: FAILED after %dms: %s", took_ms, failed)
+                else:
+                    log.info("session ended: ok after %dms", took_ms)
                 self.processing_sid = None
                 if self._live_clip_saved is not None:
                     saved, self._live_clip_saved = self._live_clip_saved, None
@@ -961,7 +972,7 @@ class Controller:
                     spec["error"] = e
                 finally:
                     spec["done"].set()
-            threading.Thread(target=work, daemon=True, name="early-polish").start()
+            threading.Thread(target=logs.carry(work), daemon=True, name="early-polish").start()
         except Exception:
             log.debug("early clean-up not started", exc_info=True)
 

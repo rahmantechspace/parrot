@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from parrot import logs
 from parrot.backend.core import engine
 from parrot.backend.voice.stt.audio import SAMPLE_RATE, SPEECH_THRESHOLD, to_wav
 from parrot.logs import said
@@ -220,7 +221,7 @@ class LiveSession:
         self._cancelled = False
         self._loudest = 0.0            # loudest phrase so far = the user's own voice
         self._accepted_voice = 0.0     # when the last phrase accepted as real speech ended
-        self._worker = threading.Thread(target=self._run, name="vad", daemon=True)
+        self._worker = threading.Thread(target=logs.carry(self._run), name="vad", daemon=True)
         self._worker.start()
 
     # called from the audio callback: must be cheap
@@ -253,7 +254,7 @@ class LiveSession:
         res = SegmentResult(idx=idx, seconds=round(samples.size / SAMPLE_RATE, 2))
         with self._lock:
             self.results[idx] = res
-            self.futures[idx] = self.pool.submit(self._stt, res, samples)
+            self.futures[idx] = self.pool.submit(logs.carry(self._stt), res, samples)
 
     def _stt(self, res: SegmentResult, samples: np.ndarray) -> None:
         t0 = time.perf_counter()

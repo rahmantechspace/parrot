@@ -35,7 +35,7 @@ def test_a_line_says_when_how_bad_where_and_what(parrot_log):
     logging.getLogger("parrot.backend.core.controller").debug("not written at the normal level")
     line, second = read().strip().splitlines()
     assert " frontend.notch " in second
-    assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} INFO    ai\.router +\[MainThread\] benched openai:gone",
+    assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} INFO    ai\.router +\[MainThread\] - benched openai:gone",
                         line), line
 
 
@@ -79,3 +79,62 @@ def test_every_module_logs_under_its_own_name():
     shared = [str(f.relative_to(src)) for f in src.rglob("*.py")
               if 'getLogger("parrot")' in f.read_text(encoding="utf-8")]
     assert shared == []
+
+
+# ----------------------------------------------------------------------------- sessions
+def test_every_line_of_a_session_carries_its_number_on_any_thread(parrot_log):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    path, read = parrot_log
+    logs.setup(path)
+    log = logging.getLogger("parrot.backend.core.controller")
+    pool = ThreadPoolExecutor(1, thread_name_prefix="llm")
+
+    def process():
+        log.info("transcript ready")
+        pool.submit(logs.carry(lambda: log.info("asked the model"))).result()
+        t = threading.Thread(target=logs.carry(lambda: log.info("reading aloud")), name="tts")
+        t.start()
+        t.join()
+    worker = threading.Thread(target=logs.in_session(17, process), name="process")
+    worker.start()
+    worker.join()
+    pool.submit(lambda: log.info("a later job on the same pool thread")).result()
+    log.info("outside any session")
+    lines = read().strip().splitlines()
+    assert [("] s17 " in line) for line in lines] == [True, True, True, False, False]
+    assert "[llm_0] s17 asked the model" in lines[1] and "[tts] s17 reading aloud" in lines[2]
+    assert "[llm_0] - a later job" in lines[3]              # the session does not stick to a pool thread
+
+
+def test_sessions_nest_and_end(monkeypatch):
+    assert logs.current_session() == ""
+    with logs.session(3):
+        assert logs.current_session() == "s3"
+        with logs.session("s9"):
+            assert logs.current_session() == "s9"
+        assert logs.current_session() == "s3"
+    assert logs.current_session() == ""
+
+
+def test_a_dictation_ends_with_one_line_saying_ok_or_what_failed(ctrl, caplog, monkeypatch):
+    import time
+
+    import numpy as np
+
+    from parrot.apps import AppContext
+    from parrot.backend.ai import AIError
+    speech = (np.sin(np.arange(16000) / 5) * 8000).astype(np.int16)
+    ctrl.router.transcript = "hello there"
+    with caplog.at_level(logging.INFO, logger="parrot"):
+        ctrl._process(speech, "dictate", AppContext(process="notepad.exe"), None, time.perf_counter(), 5)
+        assert [r.getMessage()[:17] for r in caplog.records if "session ended" in r.getMessage()] == ["session ended: ok"]
+        caplog.clear()
+
+        def broken(*a, **k):
+            raise AIError("the model is on fire", provider="openai", model="gpt-x")
+        monkeypatch.setattr(ctrl.router, "transcribe", broken)
+        ctrl._process(speech, "dictate", AppContext(process="notepad.exe"), None, time.perf_counter(), 7)
+    ended = [r for r in caplog.records if "session ended" in r.getMessage()]
+    assert len(ended) == 1 and ended[0].levelname == "WARNING"
+    assert "FAILED" in ended[0].getMessage() and "openai:gpt-x" in ended[0].getMessage()

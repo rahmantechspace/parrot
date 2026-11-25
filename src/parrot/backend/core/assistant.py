@@ -25,6 +25,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as _FutTimeout
 
+from parrot import logs
 from parrot.backend.core import lang as _lang
 
 log = logging.getLogger(__name__)
@@ -308,7 +309,7 @@ def classify_command(instruction: str, has_selection: bool, app_proc: str = "", 
     user = (f"App: {app_proc or 'unknown'}\nText selected: {'yes' if has_selection else 'no'}\n"
             f"Command: {instruction.strip()[:500]}")
     try:
-        fut = _classify_pool.submit(ai.chat, model, _CLASSIFY_SYSTEM, user, 5, timeout)
+        fut = _classify_pool.submit(logs.carry(ai.chat), model, _CLASSIFY_SYSTEM, user, 5, timeout)
         raw = (fut.result(timeout=timeout + 0.5) or "").strip().lower()
     except _FutTimeout:
         log.info("classify_command: model timed out, using %s", fallback)

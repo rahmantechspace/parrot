@@ -11,6 +11,8 @@ from concurrent.futures import Future, ThreadPoolExecutor
 
 import numpy as np
 
+from parrot import logs
+
 CLOUD_VOICES = ("alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer")
 GEMINI_VOICES = ("Kore", "Puck", "Zephyr", "Charon", "Fenrir", "Leda", "Orus", "Aoede", "Callirrhoe", "Autonoe",
                  "Enceladus", "Iapetus", "Umbriel", "Algieba", "Despina", "Erinome", "Algenib", "Rasalgethi",
@@ -185,7 +187,7 @@ class Pipeline:
 
     def _fill(self, i: int):
         while len(self.futures) < min(len(self.items), i + self.lookahead):
-            self.futures.append(self.executor.submit(self.fn, self.items[len(self.futures)]))
+            self.futures.append(self.executor.submit(logs.carry(self.fn), self.items[len(self.futures)]))
 
     def __len__(self):
         return len(self.items)

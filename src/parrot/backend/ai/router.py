@@ -24,7 +24,7 @@ from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 
-from parrot import secrets
+from parrot import logs, secrets
 from parrot.backend.ai.models.catalog import ORDER, SPECS, build
 from parrot.backend.ai.providers.base import (
     COMMAND,
@@ -333,7 +333,7 @@ class AIRouter:
         """Ask routes[0]; if it has said nothing after stall_s, ask the backup too; first good answer wins.
         Raises the first route's error when both fail (the caller then walks the rest of the chain)."""
         primary, backup = routes[0], self._stall_backup(routes)
-        futures = {_pool.submit(self._attempt, job, primary, fn): primary}
+        futures = {_pool.submit(logs.carry(self._attempt), job, primary, fn): primary}
         pending = set(futures)
         errors: dict[Route, Exception] = {}
         deadline = time.time() + 120
@@ -359,7 +359,7 @@ class AIRouter:
             if pending and backup and not hedged and primary not in errors:
                 hedged = True
                 log.info("%s has not answered %s in %.0fs; also asking %s", primary, job, stall_s, backup)
-                f2 = _pool.submit(self._attempt, job, backup, fn)
+                f2 = _pool.submit(logs.carry(self._attempt), job, backup, fn)
                 futures[f2] = backup
                 pending.add(f2)
             elif not pending and backup and not hedged and primary in errors and not self._benched(backup):
@@ -467,7 +467,7 @@ class AIRouter:
             text = self.chat(job, system, user, max_tokens, timeout)
             return text, self.last_route.get(job, str(racers[0]))
         msgs = [Message("user", user)]
-        futures = {_pool.submit(self._attempt, job, r,
+        futures = {_pool.submit(logs.carry(self._attempt), job, r,
                                 lambda p, m: p.chat(m, system, msgs, max_tokens, timeout, job), 0): r for r in racers}
         pending = set(futures)
         last: Exception | None = None

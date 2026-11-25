@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
+from parrot import logs
 from parrot.backend.core import lang as _lang
 from parrot.backend.voice.tts import expressive
 from parrot.backend.voice.tts.audio_codec import Pipeline, chunk_text, decode_audio, resample
@@ -41,6 +42,7 @@ class _Job:
         self.chunks: queue.Queue = queue.Queue()
         self.done_called = False
         self.t0 = time.perf_counter()
+        self.session = logs.current_session()      # read aloud as part of the session that asked for it
 
 
 class Speaker:
@@ -175,7 +177,8 @@ class Speaker:
                 self._finish(job)
                 continue
             try:
-                self._run(job)
+                with logs.session(job.session):
+                    self._run(job)
             except Exception:
                 log.exception("voice: speaking failed")
                 job.chunks.put(None)
@@ -244,7 +247,7 @@ class Speaker:
                 previous = self._player
                 if previous is not None and previous.is_alive():
                     previous.join(0.3)            # let interrupted speech release the device
-                player = threading.Thread(target=self._play, args=(job,), name="parrot-tts-play", daemon=True)
+                player = threading.Thread(target=logs.carry(self._play), args=(job,), name="parrot-tts-play", daemon=True)
                 self._player = player
                 player.start()
             job.chunks.put(pcm)
