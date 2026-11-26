@@ -5,8 +5,7 @@ import numpy as np
 import pytest
 
 from parrot.apps import AppContext
-from parrot.backend.core import controller as core
-from parrot.backend.core import workplace
+from parrot.backend.core import commands, dictation, workplace
 
 OUTLOOK = AppContext(process="olk.exe", title="Inbox - Outlook")
 JIRA = AppContext(process="chrome.exe", title="[PAR-42] Login page fails - Jira")
@@ -64,7 +63,7 @@ def test_harsh_words_are_softened_only_in_formal_apps():
 
 def _pipeline(ctrl, monkeypatch, said, target, rewrite="Could we take another look at this together?"):
     calls = []
-    monkeypatch.setattr(core, "has_speech", lambda s, **k: True)
+    monkeypatch.setattr(dictation, "has_speech", lambda s, **k: True)
     monkeypatch.setattr(ctrl, "_transcript", lambda s, live: (said, 1))
     monkeypatch.setattr(ctrl, "_finish_dictation", lambda *a, **k: None)
 
@@ -123,7 +122,7 @@ def test_answer_card_insert_is_checked_against_the_target_app(ctrl, monkeypatch)
 
 def test_command_prompt_carries_the_rule(ctrl, monkeypatch):
     systems = []
-    monkeypatch.setattr(core, "classify_command", lambda *a, **k: "write")
+    monkeypatch.setattr(commands, "classify_command", lambda *a, **k: "write")
     monkeypatch.setattr(ctrl.router, "chat", lambda job, system, user, **k: systems.append(system) or "Hello team, thank you!")
     ctrl._run_command("reply to him that the build failed", None, JIRA, 1.0, time.perf_counter())
     assert "WORKPLACE TONE" in systems[-1]

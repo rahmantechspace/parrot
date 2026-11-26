@@ -145,10 +145,10 @@ def test_no_wake_phrase(text):
 
 
 def test_wake_is_superset_of_core():
-    from parrot.backend.core import controller as core
+    from parrot.backend.core import dictation
     for t in ["Hey Parrot, make this formal", "ok parrot", "hi pirate do it", "Hello, Parrot! what's up",
               "hey parrot"]:
-        assert lang.split_wake_phrase(t) == core.split_wake_phrase(t)
+        assert lang.split_wake_phrase(t) == dictation.split_wake_phrase(t)
 
 
 # --------------------------------------------------------------------------- engine: cleanup, quick path, filters

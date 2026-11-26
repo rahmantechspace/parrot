@@ -9,8 +9,7 @@ import pytest
 from fakes import wait_for
 from parrot import config
 from parrot.apps import AppContext
-from parrot.backend.core import controller as core
-from parrot.backend.core import session
+from parrot.backend.core import assistant, dictation, session
 from parrot.backend.platform.base import InsertResult
 
 
@@ -244,7 +243,7 @@ def test_wake_word_waits_for_onboarding(ctrl):
 # ------------------------------------------------------------ routing
 def _route(ctrl, monkeypatch, said, wake=True, mode="dictate", target=None):
     out = []
-    monkeypatch.setattr(core, "has_speech", lambda s, **k: True)
+    monkeypatch.setattr(dictation, "has_speech", lambda s, **k: True)
     monkeypatch.setattr(ctrl, "_transcript", lambda s, live: (said, 1))
     monkeypatch.setattr(ctrl, "_run_command", lambda text, *a, **k: out.append(("command", text)))
     monkeypatch.setattr(ctrl, "_voice_action", lambda act, *a, **k: out.append(("action", act.name)))
@@ -324,7 +323,7 @@ def test_launcher_requests_after_wake_word_are_commands(ctrl, monkeypatch):
 
 # ------------------------------------------------------------ dictation end to end (fake AI)
 def test_dictation_is_polished_and_inserted(ctrl, monkeypatch):
-    monkeypatch.setattr(core, "has_speech", lambda s, **k: True)
+    monkeypatch.setattr(dictation, "has_speech", lambda s, **k: True)
     monkeypatch.setattr(ctrl, "_transcript", lambda s, live: ("so um the meeting is at five no wait six", 1))
     ctrl.router.polish = "The meeting is at six."
     ctrl._process_inner(np.zeros(16000, dtype=np.int16), "dictate", app("notepad.exe"), None, time.perf_counter())
@@ -335,7 +334,7 @@ def test_dictation_is_polished_and_inserted(ctrl, monkeypatch):
 
 
 def test_short_phrases_skip_the_ai(ctrl, monkeypatch):
-    monkeypatch.setattr(core, "has_speech", lambda s, **k: True)
+    monkeypatch.setattr(dictation, "has_speech", lambda s, **k: True)
     monkeypatch.setattr(ctrl, "_transcript", lambda s, live: ("sounds good", 1))
     ctrl._process_inner(np.zeros(16000, dtype=np.int16), "dictate", app("notepad.exe"), None, time.perf_counter())
     assert ctrl.plat.inserted == ["Sounds good."]
@@ -343,7 +342,7 @@ def test_short_phrases_skip_the_ai(ctrl, monkeypatch):
 
 
 def test_email_gets_the_users_sign_off(ctrl, monkeypatch):
-    monkeypatch.setattr(core, "has_speech", lambda s, **k: True)
+    monkeypatch.setattr(dictation, "has_speech", lambda s, **k: True)
     monkeypatch.setattr(ctrl, "_transcript", lambda s, live: ("hi priya the report is attached best regards", 1))
     ctrl.settings.set("signoff_name", "Rahman")
     ctrl.settings.set("signoff_closing", "Kind regards,")
@@ -354,7 +353,7 @@ def test_email_gets_the_users_sign_off(ctrl, monkeypatch):
 
 
 def test_no_permission_leaves_text_on_clipboard_and_asks(ctrl, monkeypatch):
-    monkeypatch.setattr(core, "has_speech", lambda s, **k: True)
+    monkeypatch.setattr(dictation, "has_speech", lambda s, **k: True)
     monkeypatch.setattr(ctrl, "_transcript", lambda s, live: ("sounds good", 1))
     ctrl.plat.insert_result = InsertResult.NO_PERMISSION
     ctrl._process_inner(np.zeros(16000, dtype=np.int16), "dictate", app("notepad.exe"), None, time.perf_counter())
@@ -402,7 +401,7 @@ def test_reply_reads_the_conversation_on_screen(ctrl, monkeypatch):
 
 def test_screen_is_never_captured_when_vision_is_off(ctrl, monkeypatch):
     ctrl.settings.set("screen_context", False)
-    monkeypatch.setattr(ctrl.assistant, "ask", lambda *a, **k: core.NEED_SELECTION)
+    monkeypatch.setattr(ctrl.assistant, "ask", lambda *a, **k: assistant.NEED_SELECTION)
     ctrl._run_command("what is the total on this invoice?", None, app("chrome.exe", "Invoice"), 1.0,
                       time.perf_counter())
     assert ctrl.plat.captures == []
@@ -424,7 +423,7 @@ def test_spreadsheet_command_fills_cells(ctrl, monkeypatch):
     from parrot.backend.integrations import sheets
     ctrl.plat.selected = "Month\tSales\r\nJan\t2\r\n"
     plan = sheets.SheetPlan(rows=[["Month", "Sales", "Double"], ["Jan", "2", "4"]], summary="Added column C", ok=True)
-    monkeypatch.setattr(core.sheets, "plan_sheet_action", lambda *a, **k: plan)
+    monkeypatch.setattr(sheets, "plan_sheet_action", lambda *a, **k: plan)
     ctrl._run_command("add a column that doubles the sales", None, app("chrome.exe", "Budget - Google Sheets"), 1.0,
                       time.perf_counter())
     assert ctrl.plat.inserted == ["Month\tSales\tDouble\r\nJan\t2\t4"]
@@ -460,7 +459,7 @@ def test_excel_gets_the_block_written_into_its_cells_not_pasted(ctrl, monkeypatc
     xl = FakeExcel()
     monkeypatch.setattr(ctrl.plat, "excel", lambda: xl)
     rows = [["Month", "Units", "Double"], ["Jan", "2", "=B4*2"], ["Feb", "3", "=B5*2"]]
-    monkeypatch.setattr(core.sheets, "plan_sheet_action",
+    monkeypatch.setattr(sheets, "plan_sheet_action",
                         lambda *a, **k: sheets.SheetPlan(rows=rows, summary="Added Double", ok=True, formulas=True))
     ctrl._run_command("add a column that doubles the units", None, app("excel.exe", "Book1"), 1.0, time.perf_counter())
     assert xl.written == [("B3", rows)]
@@ -474,7 +473,7 @@ def test_excel_patches_are_written_at_their_own_addresses(ctrl, monkeypatch):
     monkeypatch.setattr(ctrl.plat, "excel", lambda: xl)
     plan = sheets.SheetPlan(summary="Added totals", ok=True, formulas=True)
     plan.patches = [sheets.Patch(top=2, left=3, rows=[["Total"]]), sheets.Patch(top=3, left=3, rows=[["=SUM(B4:B123)"]])]
-    monkeypatch.setattr(core.sheets, "plan_sheet_changes", lambda *a, **k: plan)
+    monkeypatch.setattr(sheets, "plan_sheet_changes", lambda *a, **k: plan)
     ctrl._run_command("add a total under the second column", None, app("excel.exe", "Book1"), 1.0, time.perf_counter())
     assert xl.written == [("D3", [["Total"]]), ("D4", [["=SUM(B4:B123)"]])]
     assert ctrl.plat.inserted == []
@@ -485,7 +484,7 @@ def test_without_a_direct_write_excel_falls_back_to_pasting_over_the_selection(c
     xl = FakeExcel(can_write=False)
     monkeypatch.setattr(ctrl.plat, "excel", lambda: xl)
     rows = [["Month", "Units"], ["Jan", "2"], ["Feb", "3"]]
-    monkeypatch.setattr(core.sheets, "plan_sheet_action",
+    monkeypatch.setattr(sheets, "plan_sheet_action",
                         lambda *a, **k: sheets.SheetPlan(rows=rows, summary="ok", ok=True))
     ctrl._run_command("add a column that doubles the units", None, app("excel.exe", "Book1"), 1.0, time.perf_counter())
     assert ctrl.plat.inserted == ["Month\tUnits\r\nJan\t2\r\nFeb\t3"]
@@ -537,7 +536,7 @@ def test_follow_up_continues_the_conversation(ctrl, monkeypatch):
 
 # ------------------------------------------------------------ learning
 def test_auto_learn_picks_up_a_corrected_name():
-    from parrot.backend.core.controller import edited_version
+    from parrot.backend.core.dictation import edited_version
     assert edited_version("I will send the report to Siobhan tomorrow",
                           "Hi team, I will send the report to Shivaun tomorrow. Thanks") == \
         "I will send the report to Shivaun tomorrow."
@@ -551,7 +550,7 @@ def test_learn_correction_updates_memory(ctrl):
 
 
 def test_model_dashes_never_reach_the_document(ctrl, monkeypatch):
-    monkeypatch.setattr(core, "has_speech", lambda s, **k: True)
+    monkeypatch.setattr(dictation, "has_speech", lambda s, **k: True)
     monkeypatch.setattr(ctrl, "_transcript", lambda s, live: ("the deploy moved again to thursday because of the outage", 1))
     ctrl.router.polish = "The deploy moved — again — to Thursday because of the outage."
     ctrl._process_inner(np.zeros(16000, dtype=np.int16), "dictate", app("notepad.exe"), None, time.perf_counter())
@@ -564,6 +563,7 @@ def test_no_dashes_in_any_message_parrot_shows():
     root = pathlib.Path(__file__).resolve().parents[1] / "src" / "parrot"
     back = root / "backend"
     files = [*(root / "frontend").rglob("*.py"), root / "app.py", back / "core" / "controller.py",
+             *(back / "core" / f"{n}.py" for n in ("session", "dictation", "commands", "answers")),
              back / "core" / "quick.py", back / "ai" / "router.py", back / "ai" / "models" / "catalog.py",
              back / "ai" / "transport" / "http.py", back / "ai" / "providers" / "anthropic_provider.py",
              back / "ai" / "providers" / "gemini.py"]
@@ -610,7 +610,7 @@ def test_auto_learn_only_learns_what_the_user_changed_after_typing(ctrl, monkeyp
         if len(sleeps) == 2:                                         # the user fixes a name after a while
             field["text"] = field["text"].replace("Rahmaan", "Rahman")
 
-    monkeypatch.setattr(core.time, "sleep", fake_sleep)
+    monkeypatch.setattr(time, "sleep", fake_sleep)
     ctrl._watch_edits(inserted, target)
     wait_for(lambda: ctrl.memory.data.get("replacements"), 3)
     assert ctrl.memory.data["replacements"] == [{"from": "Rahmaan", "to": "Rahman"}]
@@ -621,7 +621,7 @@ def test_auto_learn_learns_nothing_when_the_user_changed_nothing(ctrl, monkeypat
     monkeypatch.setattr(ctrl.plat, "focused_text", lambda ctx=None: "Third line." + inserted, raising=False)
     target = app("notepad.exe")
     monkeypatch.setattr(ctrl.plat, "foreground", lambda: target, raising=False)
-    monkeypatch.setattr(core.time, "sleep", lambda s: None)
+    monkeypatch.setattr(time, "sleep", lambda s: None)
     ctrl._watch_edits(inserted, target)
     import threading
     for t in threading.enumerate():
@@ -632,13 +632,13 @@ def test_auto_learn_learns_nothing_when_the_user_changed_nothing(ctrl, monkeypat
 
 def test_auto_learn_never_runs_in_terminals(ctrl, monkeypatch):
     import threading
-    monkeypatch.setattr(core.time, "sleep", lambda s: None)
+    monkeypatch.setattr(time, "sleep", lambda s: None)
     ctrl._watch_edits("some dictated words here", app("windowsterminal.exe"))
     assert not [t for t in threading.enumerate() if t.name == "auto-learn"]
 
 
 def test_dictating_into_a_search_box_or_address_bar_has_no_full_stop(ctrl, monkeypatch):
-    monkeypatch.setattr(core, "has_speech", lambda s, **k: True)
+    monkeypatch.setattr(dictation, "has_speech", lambda s, **k: True)
     monkeypatch.setattr(ctrl.plat, "field_kind", lambda ctx=None: "single", raising=False)
     target = app("chrome.exe")
     ctrl.target = target
@@ -695,7 +695,7 @@ def test_screen_question_without_permission_explains_the_fix_instead_of_asking_t
 
 # ----------------------------------------------------------------------------- speed
 def test_a_clean_sentence_is_typed_without_asking_the_ai(ctrl, monkeypatch):
-    monkeypatch.setattr(core, "has_speech", lambda s, **k: True)
+    monkeypatch.setattr(dictation, "has_speech", lambda s, **k: True)
     said = "Please send the invoice to the finance team before the meeting on Friday."
     monkeypatch.setattr(ctrl, "_transcript", lambda s, live: (said, 1))
     ctrl._process_inner(np.zeros(16000, dtype=np.int16), "dictate", app("notepad.exe"), None, time.perf_counter())
@@ -722,7 +722,7 @@ class _LiveStub:
 
 
 def test_clean_up_starts_during_the_pause_and_is_not_asked_twice(ctrl, monkeypatch):
-    monkeypatch.setattr(core, "has_speech", lambda s, **k: True)
+    monkeypatch.setattr(dictation, "has_speech", lambda s, **k: True)
     said = "so um I think we should move the meeting to friday because of the client visit"
     target = app("notepad.exe")
     ctrl.target, ctrl.mode, ctrl.session = target, "dictate", 7
@@ -739,7 +739,7 @@ def test_clean_up_starts_during_the_pause_and_is_not_asked_twice(ctrl, monkeypat
 
 
 def test_early_clean_up_is_dropped_when_the_user_keeps_talking(ctrl, monkeypatch):
-    monkeypatch.setattr(core, "has_speech", lambda s, **k: True)
+    monkeypatch.setattr(dictation, "has_speech", lambda s, **k: True)
     target = app("notepad.exe")
     ctrl.target, ctrl.mode, ctrl.session = target, "dictate", 9
     ctrl.rec = {"sid": 9, "style": "toggle", "mode": "dictate"}

@@ -5,8 +5,7 @@ import numpy as np
 import pytest
 
 from parrot.apps import AppContext
-from parrot.backend.core import controller as core
-from parrot.backend.core import engine
+from parrot.backend.core import dictation, engine
 from parrot.backend.integrations import mentions
 
 
@@ -93,7 +92,7 @@ def test_phrase_ends_end_a_name():
 
 def _run(ctrl, monkeypatch, said, target):
     seen = {}
-    monkeypatch.setattr(core, "has_speech", lambda s, **k: True)
+    monkeypatch.setattr(dictation, "has_speech", lambda s, **k: True)
     monkeypatch.setattr(ctrl, "_transcript", lambda s, live: (said, 1))
     monkeypatch.setattr(ctrl, "_finish_dictation", lambda *a, **k: seen.setdefault("finished", a))
     monkeypatch.setattr(ctrl, "_insert_with_mentions", lambda text, names, *a: seen.update(text=text, names=names))
