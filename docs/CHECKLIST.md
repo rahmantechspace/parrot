@@ -47,7 +47,7 @@ mean one clean-up request per phrase, and Parrot must not push its users' AI cos
 
 ## 1. Before every commit
 
-- [ ] `.venv/bin/python -m pytest` passes (914 tests, about 25 s, no network, nothing typed or spoken for real)
+- [ ] `.venv/bin/python -m pytest` passes (916 tests, about 25 s, no network, nothing typed or spoken for real)
 - [ ] `.venv/bin/ruff check` reports nothing (whole tree: `src`, `tests`, `scripts`)
 - [ ] `.venv/bin/mypy` reports nothing
 - [ ] A behaviour change was also seen live in `dev/Parrot Dev.app` (see `STATUS.md`, "Live testing")
@@ -116,8 +116,11 @@ when the first one is ready.
       through its Realtime (socket) API, which Parrot does not use. From that date a user whose voice model is
       OpenAI's sees "Couldn't read this aloud" with the model's name and picks another voice in Settings.
       Dictation, clean-up and answers on OpenAI are not affected.
-- [ ] Decide: when the chosen cloud voice fails and another provider's cloud voice is connected (Gemini,
-      Grok), the router still uses that one without a message. Either tell the user then too, or stop there as well.
+- [x] When the chosen cloud voice fails and another provider's cloud voice is connected (Gemini, Grok), that
+      one reads, and a notice says which voice is reading now and which model has the problem (once an hour;
+      decided 26 Nov). With one provider only, reading stops with the message above.
+- [ ] Later: speech-to-text and read-aloud that run on the computer with small local models, built in
+      (today offline speech needs the optional Whisper install; there is no built-in offline cloud-quality voice).
 
 ## 5. Logs and privacy
 

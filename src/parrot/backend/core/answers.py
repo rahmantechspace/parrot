@@ -46,12 +46,17 @@ class Answers:
         """The provider you chose couldn't do a job and another one did it: say so (once per reason per hour),
         never silently."""
         from parrot.backend.ai.models.catalog import SPECS
-        key = (wanted.provider, type(error).__name__)
+        key = (job, wanted.provider, type(error).__name__)
         if time.time() - self._fallback_told.get(key, 0) < 3600:
             return
         self._fallback_told[key] = time.time()
         a, b = SPECS[wanted.provider].name, SPECS[used.provider].name
         log.info("fallback: %s could not do %s (%s); %s did it", wanted, job, error, used)
+        if job == "tts":                       # a voice: name both models, the one that failed and the one speaking
+            self.ui.notify(f"Reading aloud with {b} · {used.model}",
+                           f"The voice model {a} · {wanted.model} has a problem. {str(error)[:140]} "
+                           "You can change the voice in Settings, Voice.")
+            return
         self.ui.notify(f"Parrot used {b} instead of {a}", f"{str(error)[:140]} You can change models in AI providers.")
 
     def _cannot_see_screen(self, question: str, target: AppContext) -> None:

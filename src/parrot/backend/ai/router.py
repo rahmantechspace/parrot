@@ -509,7 +509,8 @@ class AIRouter:
         routes = self._ordered(TTS)
         if not routes:
             raise NoProviderError(_setup_message(TTS))
-        last = None
+        last: AIError | None = None
+        last_first: AIError | None = None      # why the chosen voice did not work
         for r in routes:
             try:
                 from parrot.backend.voice.tts.audio_codec import voice_for, voices_for
@@ -525,9 +526,15 @@ class AIRouter:
                         self.usage.record_tts_chars(r.provider, r.model, len(text))
                     except Exception:
                         log.debug("usage metering failed", exc_info=True)
+                if last is not None and self.on_fallback:      # another voice stepped in: say which one
+                    try:
+                        self.on_fallback(TTS, routes[0], last_first, r)
+                    except Exception:
+                        log.debug("fallback notice failed", exc_info=True)
                 return out
             except AIError as e:
                 last = e
+                last_first = last_first or e
                 if is_model_problem(e):
                     self.bench(r, e)
                     continue

@@ -70,7 +70,7 @@ core.dictation         [process]    s17 session ended: ok after 968ms
 | An error bubble about the AI | `session ended: FAILED`, `benched provider:model: …` | `backend/ai/router.py`, `backend/ai/transport/http.py` (`raise_for`) |
 | A different provider answered | `fallback: X could not do JOB (…); Y did it` | Settings → AI providers; `AIRouter.chain` |
 | Answer card slow | `answer: first words NNNms after release`, `answer shown NNNms` | `backend/core/answers.py`, `backend/ai/providers/*` (`chat_stream`) |
-| "Couldn't read this aloud", or no voice | `voice: cloud voice failed (…); not reading aloud`, `read aloud: route, voice, N characters in X s` | `backend/voice/tts/speaker.py` (`_choose`, `_audio`) |
+| "Couldn't read this aloud", "Reading aloud with …", or no voice | `voice: cloud voice failed (…); not reading aloud`, `fallback: … could not do tts (…); … did it`, `read aloud: route, voice, N characters in X s` | `backend/voice/tts/speaker.py` (`_choose`, `_audio`) |
 | A model setting is rejected | `provider:model doesn't take X; left out from now on` | `backend/ai/models/adapt.py`; remembered in `models.json` |
 | "Hey Parrot" not heard | `wake word unavailable: …` | `backend/voice/wakeword.py` |
 | Excel or @mention did the wrong thing | `sheet: …`, `mentions: …` | `backend/integrations/`, `backend/platform/*/automation.py` |

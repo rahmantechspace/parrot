@@ -22,7 +22,8 @@ Parrot rebuilt as a vendor-neutral, cross-platform app.
 - **History that stays quick:** history is kept in a small database, and entries older than the time you choose
   (Privacy → Keep history for; 3 months by default) are deleted automatically. Only text is kept, never audio.
 - **Voice problems are said, not hidden:** if the cloud voice you chose stops working, Parrot tells you which
-  voice model has the problem instead of switching to the computer's voice on its own.
+  voice model has the problem instead of switching to the computer's voice on its own. If another provider's
+  voice is connected, that one reads and Parrot says which voice is reading now.
 - **Private logs:** what you say, dictate or select is never written to the log file, only its size.
 - **Updates and help:** Parrot checks for a new version at start and once a day; the notification and the About
   page's Download button open the download page. "Report a problem" (About) opens a GitHub issue pre-filled with

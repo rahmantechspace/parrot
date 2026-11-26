@@ -459,6 +459,20 @@ def test_the_user_is_told_which_voice_model_has_the_problem(ctrl):
     assert "OpenAI · gpt-4o-mini-tts" in sub and "retired" in sub and "Settings" in sub
 
 
+def test_the_user_is_told_which_voice_is_reading_when_another_one_steps_in(ctrl):
+    from parrot.backend.ai import AIError
+    from parrot.backend.ai.router import Route
+    error = AIError("OpenAI doesn't offer gpt-4o-mini-tts (or it was retired).", provider="openai")
+    for _ in range(2):                                           # said once, not for every sentence
+        ctrl._provider_stepped_in("tts", Route("openai", "gpt-4o-mini-tts"), error,
+                                  Route("gemini", "gemini-3.1-flash-preview-tts"))
+    notes = [e for e in ctrl.ui.events if e[0] == "notify"]
+    assert len(notes) == 1
+    title, body = notes[0][1:3]
+    assert title == "Reading aloud with Google Gemini · gemini-3.1-flash-preview-tts"
+    assert "OpenAI · gpt-4o-mini-tts has a problem" in body and "retired" in body and "Settings, Voice" in body
+
+
 def test_voice_routing_romanized_hinglish_uses_an_english_voice_without_cloud():
     assert _speaker([EN], _Router(tts=False))._choose("Meeting kal 4 baje hai, sabko bata do.") == ("system", "en-zira")
 

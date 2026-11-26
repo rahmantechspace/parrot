@@ -262,6 +262,31 @@ def test_gemini_thinking_switch_matches_the_model_family():
     assert "thinkingConfig" not in cfg("gemini-3.5-transcribe", 100, 0.1)
 
 
+def test_the_user_is_told_when_another_voice_steps_in(settings, monkeypatch):
+    from parrot.backend.ai.transport.errors import ModelError
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaTestKey0000000000000000000000000000")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-000000000000000000000000000000000000")
+    settings.set("providers", {"gemini": {"enabled": True}, "openai": {"enabled": True}})
+    settings.set("default_provider", "openai")
+    r = AIRouter(settings)
+    told = []
+    r.on_fallback = lambda job, wanted, error, used: told.append((job, wanted.provider, str(error), used.provider))
+
+    class Voice:
+        def __init__(self, pid):
+            self.pid = pid
+
+        def speak(self, text, model, voice, speed, timeout):
+            if self.pid == "openai":
+                raise ModelError("OpenAI doesn't offer that voice model.", status=404, provider="openai", model=model)
+            return b"audio", "audio/wav"
+
+    monkeypatch.setattr(r, "provider", lambda pid: Voice(pid))
+    assert r.speak("Hello there.") == (b"audio", "audio/wav")
+    assert told == [("tts", "openai", "OpenAI doesn't offer that voice model.", "gemini")]
+    assert r.last_route["tts"].startswith("gemini:")
+
+
 def test_a_stuck_voice_is_given_up_on_quickly_for_short_text():
     from parrot.backend.ai.router import speak_timeout
     assert speak_timeout("Paris is the capital of France.") == 8      # was 30 s: the answer waited half a minute
