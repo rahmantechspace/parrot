@@ -11,6 +11,14 @@ Newest first. One line per finished piece of work, with its commit; what is stil
 
 | Date | Done | Commit |
 |---|---|---|
+| 26 Nov | macOS app built from the final code and started: clean start, shortcuts registered, history database created | (build) |
+| 26 Nov | `mypy` clean on the AI layer, the pure logic, logs and history | `e8e2df8` |
+| 26 Nov | `PARROT_DEBUG` self-tests moved from `app.py` to `debug.py` | `286eae3` |
+| 26 Nov | Controller split by job: `session`, `dictation`, `commands`, `answers` | `049fb71`, `a3b613d` |
+| 26 Nov | No handler swallows a failure silently (test enforces it) | `9252e1d` |
+| 26 Nov | Grok writing models updated to xAI's current names | `d76a06c` |
+| 26 Nov | Prices for the current OpenAI, Gemini and Grok models, speech included | `d1a7b9f` |
+| 26 Nov | Decided: dictation stays as it is (no extra AI cost for users); OpenAI read-aloud may end on 6 Jan 2027 | `900b015` |
 | 26 Nov | Logs: session number on every line, one `session ended` line per dictation; `TROUBLESHOOTING.md` | `0ef1d1a` |
 | 26 Nov | History in a SQLite database, old entries deleted automatically (Privacy → Keep history for) | `db3f3d3` |
 | 26 Nov | Code moved into `frontend/` and `backend/` (`ai`, `voice/stt`, `voice/tts`, `vision`), imports absolute | `bb4084e` |
@@ -18,7 +26,7 @@ Newest first. One line per finished piece of work, with its commit; what is stil
 
 ## Work list
 
-Agreed on 26 Nov 2026 and done in this order. Dictation speed stays as it is: typing while you speak would
+Agreed on 26 Nov 2026 and done in this order. 1 to 8 and 13 are finished; 9 to 12 need Rahman. Dictation speed stays as it is: typing while you speak would
 mean one clean-up request per phrase, and Parrot must not push its users' AI costs up.
 
 | # | Task | State |
@@ -30,7 +38,7 @@ mean one clean-up request per phrase, and Parrot must not push its users' AI cos
 | 5 | Split `backend/core/controller.py` by job | done `049fb71`, `a3b613d` |
 | 6 | Move the `PARROT_DEBUG` self-test commands out of `app.py` | done |
 | 7 | A type checker on `backend/ai/` and `backend/core/` | done (controller files left out, see section 7) |
-| 8 | Record the macOS build and start check after the restructure | open |
+| 8 | Record the macOS build and start check after the restructure | done |
 | 9 | Streamed answers seen live on one real question | waits for Rahman |
 | 10 | Installer tried on a real Windows PC | waits for Rahman |
 | 11 | GitHub: two-factor sign-in on, signing key added | waits for Rahman |
@@ -39,7 +47,7 @@ mean one clean-up request per phrase, and Parrot must not push its users' AI cos
 
 ## 1. Before every commit
 
-- [ ] `.venv/bin/python -m pytest` passes (908 tests, about 25 s, no network, nothing typed or spoken for real)
+- [ ] `.venv/bin/python -m pytest` passes (913 tests, about 25 s, no network, nothing typed or spoken for real)
 - [ ] `.venv/bin/ruff check` reports nothing (whole tree: `src`, `tests`, `scripts`)
 - [ ] `.venv/bin/mypy` reports nothing
 - [ ] A behaviour change was also seen live in `dev/Parrot Dev.app` (see `STATUS.md`, "Live testing")
