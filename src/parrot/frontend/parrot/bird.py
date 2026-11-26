@@ -295,6 +295,10 @@ class Bird:
         self._act = _Act(action, now, now + seconds)
         self._next_act = now + seconds + self._r(1.5, 3.0)
 
+    def faces(self, direction: str) -> bool:
+        """Is the bird facing that way now, with no turn under way or waiting?"""
+        return self.facing == direction and self._turn is None and self._pending_face is None
+
     def face(self, direction: str) -> None:
         if direction not in DIRECTIONS:
             raise ValueError(f"unknown direction {direction!r}")

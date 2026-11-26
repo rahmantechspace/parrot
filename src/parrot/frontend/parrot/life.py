@@ -331,6 +331,9 @@ class Life:
             gap = 4.0
         d = 1 if tx_world >= feet.x() else -1
         self.face = d
+        if b is not None and getattr(p, "rig", None) is None and not b.faces("right" if d > 0 else "left"):
+            b.face("right" if d > 0 else "left")           # turn round first: a peck started mid-turn is drawn
+            return                                         # upright, and the seed vanishes with no bend
         beak_x = feet.x() + self._reach(d)
         if abs(tx_world - beak_x) <= 5 + gap:
             self._peck_now(now, d)

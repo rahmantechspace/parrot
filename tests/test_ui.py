@@ -310,13 +310,16 @@ def test_hiding_the_parrot_for_the_notch_never_saves_parrot_off(qapp, ctrl):
     bird._timer.stop()
 
 
-def _run(bird, seconds, step=0.02):
-    """Advance the parrot's clock: frames + flights settle instantly-ish (offscreen)."""
+def _run(bird, seconds, step=0.02, paint=False):
+    """Advance the parrot's clock: frames + flights settle instantly-ish (offscreen). `paint` also draws each
+    frame, as the screen does: the illustrated bird moves on (turns, changes pose) only when it is drawn."""
     import time as _t
     end = _t.time() + seconds
     while _t.time() < end:
         bird._last_frame -= step
         bird._tick()
+        if paint:
+            _paint(bird)
         if bird.flight_target is not None:                    # finish flights quickly in tests
             t = bird.flight_target
             bird.spring.x, bird.spring.y, bird.spring.vx, bird.spring.vy = t.x(), t.y(), 0, 0
@@ -370,7 +373,7 @@ def test_parrot_forages_for_seeds_when_you_are_away(qapp, ctrl, monkeypatch):
     assert life.foraging and 5 <= len(life.seeds) <= 7
     for _ in range(600):                                      # peck until the seeds are gone
         life._next_act = 0
-        _run(bird, 0.02)
+        _run(bird, 0.02, paint=True)
         if not life.foraging:
             break
     assert not life.foraging and not life.seeds              # all eaten, on the way home
@@ -383,6 +386,42 @@ def test_parrot_forages_for_seeds_when_you_are_away(qapp, ctrl, monkeypatch):
     bird.set_status("listening")
     _run(bird, 0.02)
     assert not life.foraging and not life.seeds
+
+
+def test_the_parrot_is_drawn_bending_down_for_every_seed_and_for_the_bug(qapp, ctrl, monkeypatch):
+    """What the user sees, not only what is counted: while a peck is under way the frame that is painted is the
+    bent-down pose (the illustrated parrot) or a forward lean (the vector parrot)."""
+    from parrot.frontend.parrot.desktop import DesktopParrot
+    monkeypatch.setattr(ctrl.platform, "idle_seconds", lambda: 200.0, raising=False)
+    for style, activity in (("classic", "seeds"), ("classic", "bug"), ("vector", "seeds")):
+        ctrl.settings.set("parrot_style", style)
+        bird = DesktopParrot(_App(ctrl))
+        bird.show()
+        life = bird.life
+        life._last_activity = "bug" if activity == "seeds" else "seeds"
+        _run(bird, 0.05)
+        assert life.foraging and life.activity == activity
+        for _ in range(200):                                  # the art is loaded off the main thread
+            if bird.bird is not None or bird.rig is not None:
+                break
+            _run(bird, 0.02)
+        pecks = bent = 0
+        was_pecking = False
+        for _ in range(900):
+            _run(bird, 0.02, paint=True)
+            if life._peck is None:
+                life._next_act = 0                            # no waiting between pecks
+            pecking = life._peck is not None
+            if pecking:
+                tilt, dip = life.peck_tilt(time.time())
+                drawn_bent = (bird.bird.pose_now == "peck") if bird.rig is None else abs(tilt) > 1.0
+                bent += drawn_bent and not was_pecking
+                pecks += not was_pecking
+            was_pecking = pecking
+            if not life.foraging:
+                break
+        assert pecks >= 1 and bent == pecks, (style, activity, pecks, bent)
+        bird.close()
 
 
 def test_no_foraging_while_you_work(qapp, ctrl, monkeypatch):
