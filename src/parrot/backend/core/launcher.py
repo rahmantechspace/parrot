@@ -21,6 +21,8 @@ import urllib.parse
 import uuid
 from dataclasses import dataclass, field
 
+from parrot.backend.prompts.launcher import EVENT_PROMPT
+
 _POLITE = r"^(?:(?:please|hey parrot,?|can you|could you|would you)\s+)*"
 
 
@@ -96,27 +98,12 @@ def parse(text: str) -> Launch | None:
 
 
 # --------------------------------------------------------------------------- email
-EMAIL_PROMPT = (
-    "You draft emails for a voice assistant. From the user's spoken request, return JSON only: "
-    '{"to": "email address or name as said", "subject": "...", "body": "..."}. '
-    "Write the body ready to send: greeting on its own line, short paragraphs, a sign-off line. "
-    "Keep the user's language. Don't invent facts, dates or numbers the user didn't give. Never use em "
-    "dashes or en dashes as punctuation.")
-
-
 def mailto(to: str, subject: str, body: str) -> str:
     q = urllib.parse.urlencode({"subject": subject, "body": body}, quote_via=urllib.parse.quote)
     return f"mailto:{urllib.parse.quote(to, safe='@.,+')}?{q}"
 
 
 # --------------------------------------------------------------------------- calendar
-EVENT_PROMPT = (
-    "Extract a calendar event from the user's spoken request. Now is {now} ({weekday}), time zone {tz}. "
-    'Return JSON only: {{"title": "...", "start": "YYYY-MM-DDTHH:MM", "duration_min": 30, "location": "", '
-    '"attendees": ["name or email"], "notes": ""}}. Resolve relative dates ("tomorrow", "next Friday") from now. '
-    "If no time is given use 09:00. Default duration 30 minutes unless said.")
-
-
 def event_prompt(now: _dt.datetime | None = None) -> str:
     now = now or _dt.datetime.now().astimezone()
     return EVENT_PROMPT.format(now=now.strftime("%Y-%m-%d %H:%M"), weekday=now.strftime("%A"),

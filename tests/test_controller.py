@@ -9,7 +9,7 @@ import pytest
 from fakes import wait_for
 from parrot import config
 from parrot.apps import AppContext
-from parrot.backend.core import assistant, dictation, session
+from parrot.backend.core import assistant, dictation, dictionary, session
 from parrot.backend.platform.base import InsertResult
 
 
@@ -610,15 +610,14 @@ def test_microphone_is_closed_unless_hey_parrot_is_on():
 # ----------------------------------------------------------------------------- learning from edits must be safe
 def test_text_glued_to_the_insertion_is_never_learned_as_a_correction():
     """Dictating right after "...Third line." once taught Parrot "The -> line.The" and broke every 'the'."""
-    from parrot.backend.core import engine
-    assert not engine.plausible_correction("The", "line.The")
-    assert not engine.plausible_correction("the", "teh")            # everyday words are never rewritten
-    assert not engine.plausible_correction("to", "two")
-    assert not engine.plausible_correction("report", "xyz")          # nothing alike: not a mishearing
-    assert engine.plausible_correction("Rahmaan", "Rahman")
-    assert engine.plausible_correction("jira", "JIRA")
-    assert engine.plausible_correction("pie torch", "PyTorch")
-    assert engine.plausible_correction("sequel", "SQL")
+    assert not dictionary.plausible_correction("The", "line.The")
+    assert not dictionary.plausible_correction("the", "teh")            # everyday words are never rewritten
+    assert not dictionary.plausible_correction("to", "two")
+    assert not dictionary.plausible_correction("report", "xyz")          # nothing alike: not a mishearing
+    assert dictionary.plausible_correction("Rahmaan", "Rahman")
+    assert dictionary.plausible_correction("jira", "JIRA")
+    assert dictionary.plausible_correction("pie torch", "PyTorch")
+    assert dictionary.plausible_correction("sequel", "SQL")
 
 
 def test_auto_learn_only_learns_what_the_user_changed_after_typing(ctrl, monkeypatch):

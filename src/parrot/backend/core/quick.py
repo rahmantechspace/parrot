@@ -37,7 +37,3 @@ ACTIONS = [
                 "Summarize this in a few short bullet points."),
 ]
 BY_ID = {a.id: a for a in ACTIONS}
-
-REWRITE_SYSTEM = ("You transform the user's selected text. Apply the instruction and return ONLY the resulting "
-                  "text. No preamble, no quotes, no explanations, no code fences. Never use em dashes or en dashes "
-                  "as punctuation.")

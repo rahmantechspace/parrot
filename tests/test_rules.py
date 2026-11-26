@@ -4,6 +4,7 @@ import pytest
 
 from parrot.apps import AppContext
 from parrot.backend.core import rules
+from parrot.backend.prompts.dictation import ROMANIZED_INSTRUCTION
 
 
 def A(proc, title=""):
@@ -115,11 +116,11 @@ def test_browser_title_keys(ar):
 def test_code_switching(ar):
     ar.code_switching = "romanized"
     text = ar.prompt_addendum(A("notepad.exe"))
-    assert text == rules.ROMANIZED_INSTRUCTION
+    assert text == ROMANIZED_INSTRUCTION
     assert "Latin script" in text and "Devanagari" in text and "Matlab main bata rahi hoon" in text
     ar.set_rules("slack.exe", "tag people")
     both = ar.prompt_addendum(A("slack.exe"))
-    assert both.startswith("APP RULES for Slack") and both.endswith(rules.ROMANIZED_INSTRUCTION)
+    assert both.startswith("APP RULES for Slack") and both.endswith(ROMANIZED_INSTRUCTION)
     ar.code_switching = "NATIVE"
     assert ar.prompt_addendum(A("notepad.exe")) == ""
 

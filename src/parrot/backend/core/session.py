@@ -13,7 +13,7 @@ import time
 
 from parrot import logs
 from parrot.backend.ai import STT
-from parrot.backend.core import engine, lang, workplace
+from parrot.backend.core import cleanup, dictionary, lang, workplace
 from parrot.backend.integrations import sheets
 from parrot.backend.platform.base import InsertResult
 from parrot.backend.platform.hotkeys import format_combo
@@ -386,7 +386,7 @@ class Recording:
     def _on_live_segment(self, typed: list, text: str) -> None:
         if not self._live_typing():
             return
-        piece = engine.apply_replacements(engine.basic_cleanup(text, self.settings.get("remove_fillers", True)),
+        piece = dictionary.apply_replacements(cleanup.basic_cleanup(text, self.settings.get("remove_fillers", True)),
                                           self.memory.data.get("replacements"))
         if not piece:
             return

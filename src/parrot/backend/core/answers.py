@@ -20,7 +20,7 @@ from parrot.backend.core.assistant import (
     plain_text,
     presentable,
 )
-from parrot.backend.vision import screen
+from parrot.backend.prompts.answers import screen_system_prompt
 from parrot.backend.vision.imaging import encode_jpeg
 
 log = logging.getLogger(__name__)
@@ -111,7 +111,7 @@ class Answers:
         try:
             if image is not None and self.router.can(VISION):
                 from parrot.backend.core.assistant import _question_language
-                answer = self.router.chat(VISION, screen.screen_system_prompt(app, selection, _question_language(question)),
+                answer = self.router.chat(VISION, screen_system_prompt(app, selection, _question_language(question)),
                                           question,
                                           max_tokens=900, timeout=60, image=encode_jpeg(image),
                                           history=self.assistant.messages if follow_up else None,

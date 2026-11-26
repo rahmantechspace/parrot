@@ -21,6 +21,7 @@ from pathlib import Path
 
 from parrot import config
 from parrot.apps import KNOWN_APPS, key_for_process, label_for
+from parrot.backend.prompts.dictation import ROMANIZED_INSTRUCTION
 
 _SAMPLE_SAID = ("hey for your information I do not know if the launch review can stay at three tomorrow "
                 "please check the final numbers by noon and let me know")
@@ -59,17 +60,6 @@ TONE_PRESETS = {
 CODE_SWITCHING_MODES = ("native", "romanized")
 # Languages written in Latin letters unless the user explicitly chose "native" (lang codes).
 ROMANIZE_BY_DEFAULT = frozenset({"hi", "te", "ta"})
-
-ROMANIZED_INSTRUCTION = (
-    "CODE-SWITCHING (romanized; this overrides the LANGUAGE/script rules above): the user mixes Hindi/Urdu, "
-    "Telugu, Tamil, Kannada and English - often several of them in one sentence (Hinglish, Tenglish, "
-    "Tanglish, and mixes like Telugu + Hindi). Keep each word in the language it was said in. "
-    "Write the WHOLE text in Latin script, "
-    "romanized the way people type it in chat - Hindi/Urdu: 'Matlab main bata rahi hoon, meeting kal 4 baje "
-    "hai'; Telugu: 'Nenu repu office ki vastanu'; Tamil: 'Naan naalaikku office-ku varen' - never "
-    "Devanagari, Urdu/Arabic, Telugu or Tamil script, even when the transcript is in that script. English "
-    "words stay English. Do not translate anything; keep the user's wording, fix only spelling/punctuation."
-)
 
 DEFAULT_RULES = {"apps": {}, "code_switching": "native", "code_switching_explicit": False}
 

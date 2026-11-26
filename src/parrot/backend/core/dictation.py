@@ -16,13 +16,15 @@ import time
 from parrot import logs
 from parrot.apps import AppContext, is_chat
 from parrot.backend.ai import POLISH, AIError, NetworkError, NoProviderError
-from parrot.backend.core import actions, engine, lang, launcher, workplace
+from parrot.backend.core import actions, cleanup, dictionary, lang, launcher, workplace
 from parrot.backend.core.assistant import (
     addressed_to_parrot,
 )
 from parrot.backend.core.lang import split_wake_phrase
 from parrot.backend.integrations import mentions, sheets
 from parrot.backend.platform.base import InsertResult
+from parrot.backend.prompts.dictation import polish_prompt
+from parrot.backend.voice.stt import hygiene
 from parrot.backend.voice.stt.audio import SAMPLE_RATE, has_speech, to_wav, trim_silence
 from parrot.logs import said
 
@@ -98,13 +100,13 @@ class Dictation:
             return
         samples, target = clip
         try:
-            raw = engine.strip_noise_phrases(self.router.transcribe(
+            raw = hygiene.strip_noise_phrases(self.router.transcribe(
                 to_wav(trim_silence(samples)), self._stt_hint(target), lang.spoken_languages(self.settings),
                 timeout=60))
         except AIError as e:
             log.warning("saved recording still failed: %s", e)
             return
-        text = engine.basic_cleanup(raw, self.settings.get("remove_fillers", True))
+        text = cleanup.basic_cleanup(raw, self.settings.get("remove_fillers", True))
         if not text.strip():
             return
         self._record("dictate", target.label, None, raw, text, samples.size / SAMPLE_RATE, len(text.split()),
@@ -123,7 +125,7 @@ class Dictation:
             log.info("a phrase came back in an unexpected language; re-transcribing the whole clip")
             self._last_segments = []
             try:
-                raw = engine.strip_noise_phrases(self.router.transcribe(to_wav(trim_silence(samples)), hint, codes,
+                raw = hygiene.strip_noise_phrases(self.router.transcribe(to_wav(trim_silence(samples)), hint, codes,
                                                                         timeout=60))
                 if raw.strip():
                     return raw, 1
@@ -134,8 +136,8 @@ class Dictation:
             return "", len(result.segments)          # only background noise
         if result and result.failed and any("reach" in (sg.error or "").lower() for sg in result.segments):
             raise NetworkError("Can't reach the AI service.")
-        raw = engine.strip_noise_phrases(self.router.transcribe(to_wav(trim_silence(samples)), hint, codes, timeout=60))
-        why = engine.implausible_speech(raw, samples.size / SAMPLE_RATE)
+        raw = hygiene.strip_noise_phrases(self.router.transcribe(to_wav(trim_silence(samples)), hint, codes, timeout=60))
+        why = hygiene.implausible_speech(raw, samples.size / SAMPLE_RATE)
         if why:
             log.info("transcript dropped as invented: %s: %s", why, said(raw))
             return "", 1
@@ -214,7 +216,7 @@ class Dictation:
         raw, n_segments = self._transcript(samples, live)
         stt_ms = int((time.perf_counter() - released) * 1000)
         log.info("transcript ready %dms after release (%d phrases): %s", stt_ms, n_segments, said(raw, 120))
-        if engine.is_hallucination(raw):
+        if hygiene.is_hallucination(raw):
             self.ui.show("info", "Didn't catch that", duration=2)
             return
         live_typed = live_typed and bool(live.typed)
@@ -269,7 +271,7 @@ class Dictation:
         elif plan["quick"] is not None:
             text, how = plan["quick"], "quick"
         elif not plan["needs_ai"]:
-            text = engine.basic_cleanup(raw, self.settings.get("remove_fillers", True))
+            text = cleanup.basic_cleanup(raw, self.settings.get("remove_fillers", True))
         else:
             self.ui.show("working", "Polishing…", f"{persona['name']} style" if persona else app)
             t1 = time.perf_counter()
@@ -278,18 +280,18 @@ class Dictation:
                 text = text.replace("<transcript>", "").replace("</transcript>", "").strip()
                 how = route
                 if not text:
-                    text, how = engine.basic_cleanup(raw, self.settings.get("remove_fillers", True)), "raw"
+                    text, how = cleanup.basic_cleanup(raw, self.settings.get("remove_fillers", True)), "raw"
             except NetworkError:
                 raise
             except AIError as e:
                 log.warning("polish failed, using the raw transcript: %s", e)
-                text = engine.basic_cleanup(raw, self.settings.get("remove_fillers", True))
+                text = cleanup.basic_cleanup(raw, self.settings.get("remove_fillers", True))
             polish_ms = int((time.perf_counter() - t1) * 1000)
         if how not in ("raw", "snippet", "quick"):
-            text = engine.no_dashes(text)                 # the model's dashes, never the user's snippets
-        text = engine.apply_replacements(text, mem.get("replacements"))
+            text = cleanup.no_dashes(text)                 # the model's dashes, never the user's snippets
+        text = dictionary.apply_replacements(text, mem.get("replacements"))
         if how != "snippet":
-            text = engine.fit_field(text, self.field_at_start)   # no full stop in an address bar / search box
+            text = cleanup.fit_field(text, self.field_at_start)   # no full stop in an address bar / search box
         text = self._work_safe(text, target)
         if text is None:
             return
@@ -331,17 +333,17 @@ class Dictation:
             addendum = _join(addendum, workplace.signoff_rule(self.signoff_name(),
                                                               self.settings.get("signoff_closing") or "",
                                                               bool(self.settings.get("signoff_always"))))
-        snippet = engine.match_snippet(raw, mem.get("snippets"))
+        snippet = dictionary.match_snippet(raw, mem.get("snippets"))
         ai_on = bool(self.settings.get("ai_polish", True)) and self.router.can(POLISH)
         quick = None
         # a short phrase skips the AI only when it needs no translation into the language the user asked for
         to_translate = translating and language is not None and lang.name(language) != out_lang
         if snippet is None and ai_on and self.settings.get("fast_short", True) and not addendum and not to_translate:
-            quick = engine.quick_format(raw, persona, language=language, terms=mem.get("terms"))
+            quick = cleanup.quick_format(raw, persona, language=language, terms=mem.get("terms"))
         needs_ai = snippet is None and quick is None and ai_on
         system = user = None
         if needs_ai:
-            system = engine.polish_prompt(persona, mem, self.settings, app, language=language)
+            system = polish_prompt(persona, mem, self.settings, app, language=language)
             if addendum:
                 system += "\n\n" + addendum
             user = f"<transcript>\n{raw}\n</transcript>"
@@ -471,7 +473,7 @@ class Dictation:
             return text
         fixed = ""
         try:
-            fixed = engine.no_dashes(self.router.chat(POLISH, workplace.rewrite_system(level, target.label), text,
+            fixed = cleanup.no_dashes(self.router.chat(POLISH, workplace.rewrite_system(level, target.label), text,
                                                       max_tokens=2000, timeout=20).strip())
         except AIError as e:
             log.warning("workplace rewrite failed: %s", e)
@@ -551,11 +553,11 @@ class Dictation:
                 edited = region()
                 if edited is None or edited == base:
                     continue
-                fixes = [f for f in engine.learn_from_edit(base, edited)
+                fixes = [f for f in dictionary.learn_from_edit(base, edited)
                          if len(f["from"].split()) <= 3 and len(f["to"].split()) <= 3
-                         and engine.plausible_correction(f["from"], f["to"])]
+                         and dictionary.plausible_correction(f["from"], f["to"])]
                 if fixes and len(fixes) <= 3:
-                    engine.merge_memory(self.memory.data, replacements=fixes)
+                    dictionary.merge_memory(self.memory.data, replacements=fixes)
                     self.memory.save()
                     summary = ", ".join(f"{f['from']} → {f['to']}" for f in fixes)
                     log.info("auto-learned %d fix(es): %s", len(fixes), said(summary, 120))
@@ -565,9 +567,9 @@ class Dictation:
         threading.Thread(target=run, daemon=True, name="auto-learn").start()
 
     def learn_correction(self, original: str, corrected: str) -> list:
-        fixes = engine.learn_from_edit(original, corrected)
+        fixes = dictionary.learn_from_edit(original, corrected)
         if fixes:
-            engine.merge_memory(self.memory.data, replacements=fixes)
+            dictionary.merge_memory(self.memory.data, replacements=fixes)
             self.memory.save()
         return fixes
 

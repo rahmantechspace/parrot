@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from parrot import logs
-from parrot.backend.core import engine
+from parrot.backend.voice.stt import hygiene
 from parrot.backend.voice.stt.audio import SAMPLE_RATE, SPEECH_THRESHOLD, to_wav
 from parrot.logs import said
 
@@ -259,10 +259,10 @@ class LiveSession:
     def _stt(self, res: SegmentResult, samples: np.ndarray) -> None:
         t0 = time.perf_counter()
         try:
-            text = engine.strip_noise_phrases(self.transcribe(to_wav(samples)) or "")
-            if res.seconds < 2.0 and engine.is_hallucination(text):
+            text = hygiene.strip_noise_phrases(self.transcribe(to_wav(samples)) or "")
+            if res.seconds < 2.0 and hygiene.is_hallucination(text):
                 text = ""
-            why = engine.implausible_speech(text, res.seconds)
+            why = hygiene.implausible_speech(text, res.seconds)
             if why:
                 log.info("segment %d dropped as invented: %s: %s", res.idx, why, said(text))
                 text = ""

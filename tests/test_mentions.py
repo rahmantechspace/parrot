@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from parrot.apps import AppContext
-from parrot.backend.core import dictation, engine
+from parrot.backend.core import cleanup, dictation
 from parrot.backend.integrations import mentions
 
 
@@ -38,7 +38,7 @@ def test_repair_keeps_every_token_exactly_once():
 
 
 def test_tokens_survive_basic_cleanup():
-    assert "{{M1}}" in engine.basic_cleanup("um {{M1}}, can you review this?")
+    assert "{{M1}}" in cleanup.basic_cleanup("um {{M1}}, can you review this?")
 
 
 class FakePicker:
@@ -128,7 +128,7 @@ def test_background_voices_quieter_than_the_user_are_dropped(audio_helpers):
 
 
 def test_stt_is_told_not_to_invent_background_speech():
-    from parrot.backend.ai.providers.gemini import STT_SYSTEM
+    from parrot.backend.prompts.speech import STT_SYSTEM
     assert "other people talking in the background" in STT_SYSTEM
     assert "Never guess, invent" in STT_SYSTEM
 

@@ -24,8 +24,8 @@ from parrot.apps import EMPTY, AppContext
 from parrot.backend import platform as _platform
 from parrot.backend.ai import AIRouter
 from parrot.backend.ai.usage import UsageTracker
-from parrot.backend.core import engine
 from parrot.backend.core import rules as app_rules
+from parrot.backend.core import styles
 from parrot.backend.core.answers import Answers, AssistantAI
 from parrot.backend.core.assistant import AssistantSession
 from parrot.backend.core.commands import Commands
@@ -205,7 +205,7 @@ class Controller(Recording, Dictation, Commands, Answers):
             for p in personas:
                 if p.get("id") == pinned and p.get("enabled", True):
                     return p, True
-        return engine.match_persona(personas, ctx), False
+        return styles.match_persona(personas, ctx), False
 
     # ================================================================== history
     def _record(self, mode, app, persona, raw, text, spoken_s, words, before=None, stt_ms=0, polish_ms=0,

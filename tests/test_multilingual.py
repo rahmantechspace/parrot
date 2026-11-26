@@ -10,7 +10,10 @@ import numpy as np
 import pytest
 
 from parrot.apps import AppContext
-from parrot.backend.core import actions, assistant, engine, lang
+from parrot.backend.core import actions, assistant, cleanup, dictionary, lang
+from parrot.backend.prompts.answers import answer_system_prompt
+from parrot.backend.prompts.dictation import ROMANIZED_INSTRUCTION, polish_prompt
+from parrot.backend.voice.stt import hygiene
 from parrot.backend.voice.tts import audio_codec as tts_cloud
 from parrot.backend.voice.tts import speech_text as voice
 
@@ -154,15 +157,15 @@ def test_wake_is_superset_of_core():
 # --------------------------------------------------------------------------- engine: cleanup, quick path, filters
 
 def test_basic_cleanup_language_fillers():
-    assert engine.basic_cleanup("euh je pense que oui") == "je pense que oui"
-    assert engine.basic_cleanup("Äh, ich glaube, das passt.") == "ich glaube, das passt."
-    assert engine.basic_cleanup("Yyy, myślę że tak") == "myślę że tak"
-    assert engine.basic_cleanup("Ööö, szerintem igen") == "szerintem igen"
-    assert engine.basic_cleanup("Ăă, cred că da") == "cred că da"
-    assert engine.basic_cleanup("э-э, я думаю") == "я думаю"
-    assert engine.basic_cleanup("呃，我觉得可以") == "我觉得可以"
-    assert engine.basic_cleanup("Это тест , да ?") == "Это тест, да?"
-    assert engine.basic_cleanup("um, so, the plan") == "so, the plan"
+    assert cleanup.basic_cleanup("euh je pense que oui") == "je pense que oui"
+    assert cleanup.basic_cleanup("Äh, ich glaube, das passt.") == "ich glaube, das passt."
+    assert cleanup.basic_cleanup("Yyy, myślę że tak") == "myślę że tak"
+    assert cleanup.basic_cleanup("Ööö, szerintem igen") == "szerintem igen"
+    assert cleanup.basic_cleanup("Ăă, cred că da") == "cred că da"
+    assert cleanup.basic_cleanup("э-э, я думаю") == "я думаю"
+    assert cleanup.basic_cleanup("呃，我觉得可以") == "我觉得可以"
+    assert cleanup.basic_cleanup("Это тест , да ?") == "Это тест, да?"
+    assert cleanup.basic_cleanup("um, so, the plan") == "so, the plan"
 
 
 @pytest.mark.parametrize("text", ["Eu comprei um carro novo", "Isto é um teste", "我们明天在上海开会。",
@@ -170,23 +173,23 @@ def test_basic_cleanup_language_fillers():
                                   "నేను రేపు వస్తాను", "நான் நாளைக்கு வருவேன்", "Main kal aaunga",
                                   "Ez egy teszt", "Er kommt morgen", "Heute ist Dienstag"])
 def test_basic_cleanup_does_not_damage_other_languages(text):
-    assert engine.basic_cleanup(text) == text
+    assert cleanup.basic_cleanup(text) == text
 
 
 def test_quick_format_non_latin_and_diacritics():
-    assert engine.quick_format("好的谢谢") == "好的谢谢。"
-    assert engine.quick_format("ठीक है") == "ठीक है।"
-    assert engine.quick_format("شكرا جزيلا") == "شكرا جزيلا."          # unsupported, but not mangled
-    assert engine.quick_format("చాలా థాంక్స్") == "చాలా థాంక్స్."
-    assert engine.quick_format("romba thanks da") == "Romba thanks da."        # Tanglish ends like English
-    assert engine.quick_format("спасибо большое") == "Спасибо большое."
-    assert engine.quick_format("дякую дуже") == "Дякую дуже."
-    assert engine.quick_format("köszönöm szépen") == "Köszönöm szépen."
-    assert engine.quick_format("mulțumesc mult") == "Mulțumesc mult."
-    assert engine.quick_format("好的谢谢。") == "好的谢谢。"                       # already punctuated
+    assert cleanup.quick_format("好的谢谢") == "好的谢谢。"
+    assert cleanup.quick_format("ठीक है") == "ठीक है।"
+    assert cleanup.quick_format("شكرا جزيلا") == "شكرا جزيلا."          # unsupported, but not mangled
+    assert cleanup.quick_format("చాలా థాంక్స్") == "చాలా థాంక్స్."
+    assert cleanup.quick_format("romba thanks da") == "Romba thanks da."        # Tanglish ends like English
+    assert cleanup.quick_format("спасибо большое") == "Спасибо большое."
+    assert cleanup.quick_format("дякую дуже") == "Дякую дуже."
+    assert cleanup.quick_format("köszönöm szépen") == "Köszönöm szépen."
+    assert cleanup.quick_format("mulțumesc mult") == "Mulțumesc mult."
+    assert cleanup.quick_format("好的谢谢。") == "好的谢谢。"                       # already punctuated
     chat = {"id": "chat"}
-    assert engine.quick_format("好的谢谢。", chat) == "好的谢谢"
-    assert engine.quick_format("ठीक है।", chat) == "ठीक है"
+    assert cleanup.quick_format("好的谢谢。", chat) == "好的谢谢"
+    assert cleanup.quick_format("ठीक है।", chat) == "ठीक है"
 
 
 @pytest.mark.parametrize("text", [
@@ -196,55 +199,55 @@ def test_quick_format_non_latin_and_diacritics():
     "नहीं, रुको, कल", "äh okay danke", "euh merci", "o sea gracias", "కాదు, ఆగు, రేపు", "కాదు కాదు రేపు",
     "இல்லை, இரு, நாளைக்கு", "இல்ல இல்ல நாளைக்கு", "kal 3 baje, nahi nahi, 4 baje"])
 def test_quick_format_leaves_corrections_and_fillers_to_ai(text):
-    assert engine.quick_format(text) is None
+    assert cleanup.quick_format(text) is None
 
 
 def test_hallucination_filter_keeps_non_latin_text():
     for t in ["Привет", "谢谢", "नमस्ते दोस्तों", "مرحبا", "Дякую", "Cześć", "こんにちは"]:
-        assert not engine.is_hallucination(t)
-    assert engine.is_hallucination("Thank you.") and engine.is_hallucination(" . ")
+        assert not hygiene.is_hallucination(t)
+    assert hygiene.is_hallucination("Thank you.") and hygiene.is_hallucination(" . ")
 
 
 def test_noise_phrases_specific_only():
     keep = ["字幕太小了。", "Untertitel sind zu klein", "Продолжение разговора завтра", "Napisy są za małe"]
     for t in keep:
-        assert engine.strip_noise_phrases(t) == t
+        assert hygiene.strip_noise_phrases(t) == t
     for t in ["字幕由Amara.org社区提供", "Продолжение следует...", "Untertitelung des ZDF, 2020",
               "Sous-titres réalisés par la communauté d'Amara.org", "ترجمة نانسي قنقر",
               "Napisy stworzone przez społeczność Amara.org", "Субтитры сделал DimaTorzok",
               "Subtítulos realizados por la comunidad de Amara.org"]:
-        assert engine.strip_noise_phrases(t) == "", t
+        assert hygiene.strip_noise_phrases(t) == "", t
 
 
 def test_snippets_match_in_other_scripts():
     snips = [{"trigger": "моя почта", "text": "me@example.com"}, {"trigger": "我的邮箱", "text": "zh@example.com"}]
-    assert engine.match_snippet("Моя почта.", snips) == "me@example.com"
-    assert engine.match_snippet("我的邮箱。", snips) == "zh@example.com"
+    assert dictionary.match_snippet("Моя почта.", snips) == "me@example.com"
+    assert dictionary.match_snippet("我的邮箱。", snips) == "zh@example.com"
 
 
 def test_learning_and_replacements_in_chinese_and_hindi():
-    assert engine.learn_from_edit("我明天去北经开会", "我明天去北京开会") == [{"from": "北经", "to": "北京"}]
-    assert engine.learn_from_edit("मैं कल दिल्ली जाऊँगा", "मैं कल मुंबई जाऊँगा") == [{"from": "दिल्ली", "to": "मुंबई"}]
-    assert engine.apply_replacements("我明天去北经开会", [{"from": "北经", "to": "北京"}]) == "我明天去北京开会"
-    assert engine.apply_replacements("Привет Вася и Васята", [{"from": "Вася", "to": "Василий"}]) == \
+    assert dictionary.learn_from_edit("我明天去北经开会", "我明天去北京开会") == [{"from": "北经", "to": "北京"}]
+    assert dictionary.learn_from_edit("मैं कल दिल्ली जाऊँगा", "मैं कल मुंबई जाऊँगा") == [{"from": "दिल्ली", "to": "मुंबई"}]
+    assert dictionary.apply_replacements("我明天去北经开会", [{"from": "北经", "to": "北京"}]) == "我明天去北京开会"
+    assert dictionary.apply_replacements("Привет Вася и Васята", [{"from": "Вася", "to": "Василий"}]) == \
         "Привет Василий и Васята"
 
 
 def test_polish_prompt_language_rules():
-    base = engine.polish_prompt(None, {}, {"remove_fillers": True}, "Notepad")
+    base = polish_prompt(None, {}, {"remove_fillers": True}, "Notepad")
     assert "NEVER translate" in base and "native script" in base
-    uk = engine.polish_prompt(None, {}, {"remove_fillers": True}, "Notepad", language="uk")
+    uk = polish_prompt(None, {}, {"remove_fillers": True}, "Notepad", language="uk")
     assert "Ukrainian" in uk and "зачекай" in uk
-    zh = engine.polish_prompt(None, {}, {}, "Notepad", language="zh")
+    zh = polish_prompt(None, {}, {}, "Notepad", language="zh")
     assert "，。？！" in zh and "不对" in zh
     for code in ("hi", "es", "fr", "ru", "pl", "hu", "ro", "de", "te", "ta"):
-        assert lang.name(code) in engine.polish_prompt(None, {}, {}, "x", language=code)
-    spoken = engine.polish_prompt(None, {}, {"spoken_languages": ["en", "uk"]}, "x", language="uk")
+        assert lang.name(code) in polish_prompt(None, {}, {}, "x", language=code)
+    spoken = polish_prompt(None, {}, {"spoken_languages": ["en", "uk"]}, "x", language="uk")
     assert "written as Russian" in spoken
-    te = engine.polish_prompt(None, {}, {}, "x", language="te")
+    te = polish_prompt(None, {}, {}, "x", language="te")
     assert "Tenglish" in te and "కాదు, ఆగు" in te and "CODE-SWITCHING" in te
-    assert "Tanglish" in engine.polish_prompt(None, {}, {}, "x", language="ta")
-    fixed = engine.polish_prompt(None, {}, {"output_language": "German"}, "x", language="es")
+    assert "Tanglish" in polish_prompt(None, {}, {}, "x", language="ta")
+    fixed = polish_prompt(None, {}, {"output_language": "German"}, "x", language="es")
     assert "write the final text in German" in fixed and "NEVER translate" not in fixed
 
 
@@ -312,7 +315,7 @@ def test_needs_selection_other_languages():
 
 
 def test_answer_prompt_asks_for_question_language():
-    p = assistant.answer_system_prompt("Notepad", "")
+    p = answer_system_prompt("Notepad", "")
     assert "SAME language as the user's question" in p
 
 
@@ -484,15 +487,15 @@ def test_code_switching_default_romanizes_hindi_telugu_tamil(tmp_path):
     r = rules.AppRules(tmp_path / "rules.json")
     assert r.code_switching_mode == "default" and r.code_switching == "romanized"
     for code in ("hi", "te", "ta"):
-        assert r.romanize(code) and rules.ROMANIZED_INSTRUCTION in r.prompt_addendum(AppContext(process="notepad.exe"), language=code)
+        assert r.romanize(code) and ROMANIZED_INSTRUCTION in r.prompt_addendum(AppContext(process="notepad.exe"), language=code)
     for code in ("ru", "zh", "de", None):
         assert not r.romanize(code) and r.prompt_addendum(AppContext(process="notepad.exe"), language=code) == ""
     r.code_switching = "native"
     assert r.code_switching_mode == "native" and r.prompt_addendum(AppContext(process="notepad.exe"), language="hi") == ""
     assert rules.AppRules(tmp_path / "rules.json").code_switching_mode == "native"         # persisted
     r.code_switching = "romanized"
-    assert r.prompt_addendum(AppContext(process="notepad.exe"), language="ru") == rules.ROMANIZED_INSTRUCTION  # explicit: always
-    text = rules.ROMANIZED_INSTRUCTION
+    assert r.prompt_addendum(AppContext(process="notepad.exe"), language="ru") == ROMANIZED_INSTRUCTION  # explicit: always
+    text = ROMANIZED_INSTRUCTION
     assert all(w in text for w in ("Hinglish", "Tenglish", "Tanglish", "Latin script", "English words stay English"))
 
 

@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QListWidget, QListWidgetItem, QPlainTextEdit, QVBoxLayout
 
 from parrot.apps import KNOWN_APPS, AppContext, label_for
-from parrot.backend.core import engine
+from parrot.backend.core import styles
 from parrot.backend.core.rules import TONE_PRESETS
 from parrot.frontend import icons
 from parrot.frontend.pages.base import Page
@@ -156,7 +156,7 @@ class AppsPage(Page):
         return keys[:24]
 
     def _style_for(self, key: str):
-        return engine.match_persona(self.app.personas.data.get("personas", []), context_for(key))
+        return styles.match_persona(self.app.personas.data.get("personas", []), context_for(key))
 
     # ---------------------------------------------------------------- list
     def refresh(self):

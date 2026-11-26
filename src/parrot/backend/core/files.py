@@ -125,8 +125,3 @@ def transcribe_file(path: str, router, language_hint: str | None = None, languag
     with ThreadPoolExecutor(max_workers=3, thread_name_prefix="file-stt") as pool:
         list(pool.map(work, range(len(pieces))))
     return "\n\n".join(t for t in results if t)
-
-
-SUMMARY_SYSTEM = ("Summarize this transcript for the person who recorded it: a one-line gist, then the key points "
-                  "as '- ' bullets, then any action items as '- [ ] ' lines (with owner and date if said). Use the "
-                  "transcript's language. No headings.")
