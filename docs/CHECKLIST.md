@@ -24,8 +24,8 @@ mean one clean-up request per phrase, and Parrot must not push its users' AI cos
 | # | Task | State |
 |---|---|---|
 | 1 | OpenAI voices stop on 6 Jan 2027: accept the system-voice fallback and say so in the docs | done |
-| 2 | Prices for the new models, so the Usage page and the budget alert are right | open |
-| 3 | Delete the old log files on the development Mac (they hold dictated text) | open |
+| 2 | Prices for the new models, so the Usage page and the budget alert are right | done `d1a7b9f` |
+| 3 | Delete the old log files on the development Mac (they hold dictated text) | done |
 | 4 | The places that catch every exception and say nothing: log, or say why silence is right | open |
 | 5 | Split `backend/core/controller.py` by job | open |
 | 6 | Move the `PARROT_DEBUG` self-test commands out of `app.py` | open |
@@ -35,6 +35,7 @@ mean one clean-up request per phrase, and Parrot must not push its users' AI cos
 | 10 | Installer tried on a real Windows PC | waits for Rahman |
 | 11 | GitHub: two-factor sign-in on, signing key added | waits for Rahman |
 | 12 | Merge `restructure` into `main` | waits for Rahman |
+| 13 | Grok's writing models: the default names were no longer on xAI's model page (found while doing 2) | done |
 
 ## 1. Before every commit
 
@@ -65,9 +66,11 @@ one provider class (`openai_compat`, `xai`, `gemini`, `anthropic_provider`, `loc
 - [ ] **OpenAI `gpt-6-luna` clean-up speed**. Parrot asks it to think at `low`. Check the `polish=` time in
       `dictation done` lines; if it is over about 700 ms, try `none` in `openai_compat._effort`.
 - [ ] Claude clean-up on `claude-haiku-4-5` seen live (no Anthropic key on the development Mac)
-- [ ] Prices in `backend/ai/usage.py` for the new names (`gpt-6-luna`, `gpt-5.6-terra`, `gpt-transcribe`, Grok speech):
-      today they fall back to the provider's general rate, or show no cost at all. Take them from the
-      providers' pricing pages so the Usage page and the budget alert stay right.
+- [x] Prices in `backend/ai/usage.py` for the current OpenAI, Gemini and Grok models, speech included, from the
+      providers' pricing pages (26 Nov). A test fails if a default model has no price. Gemini voices are
+      billed per audio token, so their per-character figure is an approximation.
+- [ ] **Grok writing models seen live** (`grok-4.20-0309-non-reasoning` for clean-up, `grok-4.3` for answers
+      and screen questions). Names taken from xAI's model page; which of them accept images is not stated there.
 
 ## 3. Voice in (microphone to text)
 
@@ -113,8 +116,8 @@ when the first one is ready.
       the words appear only when Parrot is started with `PARROT_DEBUG=1`. Enforced by a test.
 - [x] "Report a problem" scrubs the home folder and anything shaped like an API key from the log lines it attaches
 - [x] API keys live in the OS keychain, never in settings or logs
-- [ ] Old log files written before 26 Nov 2026 still contain dictated text. On a machine that ran an earlier
-      build, delete `logs/parrot.log*` in Parrot's data folder once.
+- [x] Old log files written before 26 Nov 2026 still contain dictated text. On a machine that ran an earlier
+      build, delete `logs/parrot.log*` in Parrot's data folder once. (Done on the development Mac, 26 Nov.)
 - [x] One recording is one session: its number is on every line it causes, on every thread, and it ends with
       one `session ended: ok` or `session ended: FAILED … why` line
 - [x] `TROUBLESHOOTING.md`: where the log is, how to read it, symptom → log line → file
@@ -134,7 +137,8 @@ Dates from the providers' own deprecation pages, read on 26 Nov 2026. Re-read th
 | 14 Jan 2027 | OpenAI `gpt-4.1`, `gpt-4.1-mini`, `gpt-4o-mini` | Last in the lists; `gpt-6-luna` / `gpt-5.6-terra` lead |
 | 26 Feb 2027 | OpenAI `gpt-4o-transcribe`, `gpt-4o-mini-transcribe`, `whisper-1` | `gpt-transcribe` leads |
 
-- [ ] Re-read: OpenAI deprecations, Gemini model list, xAI models, Anthropic model list
+- [ ] Re-read: OpenAI deprecations, Gemini model list, xAI models, Anthropic model list, and the three pricing pages (`backend/ai/usage.py`)
+- [ ] 1 Jan 2027: Gemini 3.6 / 3.8 Flash prices double. Already in `usage.PRICE_CHANGES`; check the page still says so.
 - [ ] After a provider's date passes, remove its dead names from `catalog.py`
 
 ## 7. Code and structure

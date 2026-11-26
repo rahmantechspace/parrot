@@ -65,12 +65,15 @@ _spec(id="xai", name="xAI Grok", kind="xai", base_url="https://api.x.ai/v1",
       tagline="Grok: quick answers, image understanding, speech-to-text and natural voices.",
       badge="Voice", key_url="https://console.x.ai/", key_hint="xai-…", key_prefixes=("xai-",),
       jobs=frozenset({STT, POLISH, COMMAND, VISION, TTS}),
-      defaults={STT: "grok-voice-transcribe-2.0", POLISH: "grok-4-fast-non-reasoning",
-                COMMAND: "grok-4-fast-non-reasoning", VISION: "grok-4-fast-non-reasoning", TTS: "grok-tts"},
+      # Names from xAI's model page on 26 Nov 2026. Clean-up is waited on, so it gets the model that does not
+      # stop to think. The grok-4-fast names are no longer listed there; they stay last for accounts that
+      # still have them.
+      defaults={STT: "grok-voice-transcribe-2.0", POLISH: "grok-4.20-0309-non-reasoning",
+                COMMAND: "grok-4.3", VISION: "grok-4.3", TTS: "grok-tts"},
       suggestions={STT: ["grok-voice-transcribe-2.0"],
-                   POLISH: ["grok-4-fast-non-reasoning", "grok-3-mini"],
-                   COMMAND: ["grok-4-fast-non-reasoning", "grok-4-fast-reasoning", "grok-4"],
-                   VISION: ["grok-4-fast-non-reasoning", "grok-4"],
+                   POLISH: ["grok-4.20-0309-non-reasoning", "grok-4.3", "grok-4-fast-non-reasoning"],
+                   COMMAND: ["grok-4.3", "grok-4.7", "grok-4.20-0309-non-reasoning", "grok-4-fast-non-reasoning"],
+                   VISION: ["grok-4.3", "grok-4.7", "grok-4-fast-non-reasoning"],
                    TTS: ["grok-tts"]})
 
 _spec(id="anthropic", name="Anthropic Claude", kind="anthropic", base_url="https://api.anthropic.com",
