@@ -28,6 +28,9 @@ Parrot rebuilt as a vendor-neutral, cross-platform app.
   translated too, on every provider, and short phrases as well.
 - **No long waits when a provider is busy:** a model that does not answer is overtaken by the next one at every
   step, not only the first.
+- **The parrot bends for every seed and bug:** it used to grab one now and then while standing upright, when
+  it had to turn round first.
+- **Ctrl+Space works as a shortcut on a Mac** unless macOS itself is using it to switch keyboard languages.
 - **Private logs:** what you say, dictate or select is never written to the log file, only its size.
 - **Updates and help:** Parrot checks for a new version at start and once a day; the notification and the About
   page's Download button open the download page. "Report a problem" (About) opens a GitHub issue pre-filled with

@@ -58,26 +58,28 @@ Optional offline speech-to-text: `pip install -e ".[local]"`.
 ```
 src/parrot/
   app.py                 the Qt application: starts everything, tray / menu bar, single instance
-  config.py  secrets.py  settings and data files; API keys in the OS keychain
+  config.py  secrets.py  settings and their defaults; API keys in the OS keychain
   logs.py                the log file: one format, a logger per module, your words kept out
-  history.py             what Parrot typed and answered: a small database, old entries auto-deleted
 
-  frontend/              everything you see: design system, desktop parrot, notch island, answer card,
-                         quick menu, main window and its pages, onboarding
+  frontend/              everything you see: design system, bubble, answer card, quick menu, main window
+                         and its pages, onboarding
+    parrot/                the parrot itself: how it is drawn, how it behaves, the desktop and the notch
 
   backend/
-    core/                the controller, one file per job (session, dictation, commands, answers),
-                         and the pure logic: prompts, languages, voice commands, launcher,
-                         quick actions, workplace guard
+    core/                the controller, one file per job (session, dictation, commands, answers), and one
+                         module per feature: clean-up, dictionary, styles, languages, voice commands,
+                         launcher, quick actions, app rules, workplace guard
+    prompts/             every instruction Parrot gives an AI model, one file per job
     ai/                  router (failover, hedging, streamed answers), usage and cost
       providers/           one class per kind of AI service, behind one interface
       models/              provider catalog, each account's model list, what each model accepts
       transport/           pooled HTTP session, event streams, error mapping
     voice/
-      stt/                 microphone, phrase detection, transcription while you speak
+      stt/                 microphone, phrase detection, transcription while you speak, mishearing filters
       tts/                 read-aloud: voice choice, synthesis, playback
       wakeword.py          "Hey Parrot", offline
     vision/              screen capture for questions about what you're looking at
+    storage/             everything kept on disk: the database (history), JSON files, safe writes
     platform/            the OS behind one interface: windows/ (Win32, UIA, COM), macos/ (Carbon,
                          Accessibility, AppleScript)
     integrations/        spreadsheets (formula planner and safety), @mentions

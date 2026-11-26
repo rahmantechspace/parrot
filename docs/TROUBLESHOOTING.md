@@ -74,7 +74,7 @@ core.dictation         [process]    s17 session ended: ok after 968ms
 | A model setting is rejected | `provider:model doesn't take X; left out from now on` | `backend/ai/models/adapt.py`; remembered in `models.json` |
 | "Hey Parrot" not heard | `wake word unavailable: …` | `backend/voice/wakeword.py` |
 | Excel or @mention did the wrong thing | `sheet: …`, `mentions: …` | `backend/integrations/`, `backend/platform/*/automation.py` |
-| History missing | `history: N entries older than D days deleted` | Privacy → Keep history for; `history.py` |
+| History missing | `history: N entries older than D days deleted` | Privacy → Keep history for; `backend/storage/history.py` |
 | Crash | `CRITICAL … uncaught exception` with a traceback | the file in the traceback's last frame |
 
 ## 5. Which provider and model did the work?

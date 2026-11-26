@@ -37,18 +37,20 @@ controller. The backend never touches a widget; it reports through the `Bridge`.
 | Where | Responsibility |
 |---|---|
 | `app.py` | Qt app, single instance, tray / menu bar, Bridge (controller → UI, thread-safe) |
-| `config.py`, `secrets.py` | Settings and data files (OS data folder), migrations; API keys in the OS keychain |
+| `config.py`, `secrets.py` | Settings, their defaults and upgrades from earlier versions; API keys in the OS keychain |
 | `debug.py` | Developer self-tests, reachable only with `PARROT_DEBUG=1` |
 | `logs.py` | The log file: one line format, a logger per module, a session number on every line, the user's words kept out (`said`) |
-| `history.py` | What Parrot typed and answered: a SQLite database, old entries deleted automatically |
 | `apps.py` | Cross-platform app identity: exe names + bundle ids → one key ("outlook"), categories |
-| `frontend/` | Theme, icons, widgets, vector parrot `rig`, desktop `parrot`, `notch`, `bubble`, `quickmenu`, `answercard`, `main_window` + `pages/`, `onboarding`, `provider_panel` |
-| `backend/core/` | The controller, in five files: `controller.py` (shared state, start and stop), `session.py` (a recording from shortcut to hand-over), `dictation.py` (transcript, routing, clean-up, typing), `commands.py` (instructions), `answers.py` (questions, the card, read-aloud). Beside it the pure logic: prompts (`engine`), languages (`lang`), voice commands (`actions`), `assistant`, `launcher`, `quick`, `workplace`, `rules`, `files`, `richtext`, `support` |
+| `frontend/` | Theme, icons, widgets, `bubble`, `quickmenu`, `answercard`, `main_window` + `pages/`, `onboarding`, `provider_panel` |
+| `frontend/parrot/` | The parrot: `rig` (vector drawing), `bird` (poses and behaviour), `life` (nest, seeds, bugs), `desktop` (the floating parrot), `notch` (the MacBook notch), `effects`, `nest`, `critter`, `liveparrot` |
+| `backend/core/` | The controller, in five files: `controller.py` (shared state, start and stop), `session.py` (a recording from shortcut to hand-over), `dictation.py` (transcript, routing, clean-up, typing), `commands.py` (instructions), `answers.py` (questions, the card, read-aloud). Beside it one module per feature: `cleanup` (tidying text without the AI), `dictionary` (replacements, snippets, learning), `styles`, `lang`, `actions` (voice commands), `assistant`, `launcher`, `quick`, `workplace`, `rules`, `files`, `richtext`, `support` |
+| `backend/prompts/` | Every instruction given to an AI model: `dictation`, `commands`, `answers`, `launcher`, `sheets`, `workplace`, `speech`, `shared` |
+| `backend/storage/` | Everything on disk: `database` (SQLite, numbered upgrade steps), `history` (what Parrot typed and answered), `json_store` and `files` (JSON files, replaced safely) |
 | `backend/ai/` | `router` (which provider and model, failover, streamed answers), `usage` |
 | `backend/ai/providers/` | The `Provider` interface (`base`) and one class per kind of service: OpenAI-compatible, xAI, Gemini, Anthropic (SDK), local Whisper |
 | `backend/ai/models/` | `catalog` (providers, defaults, key detection, extensions), `model_cache` (each account's models, what worked), `adapt` (settings a model rejects) |
 | `backend/ai/transport/` | `http` (pooled session, event streams, error mapping), `errors` |
-| `backend/voice/stt/` | `audio` (microphone, cues), `pipeline` (phrase detection, transcription while speaking) |
+| `backend/voice/stt/` | `audio` (microphone, cues), `pipeline` (phrase detection, transcription while speaking), `hygiene` (text invented over silence or noise) |
 | `backend/voice/tts/` | `speaker` (read aloud), `audio_codec`, `speech_text`, `expressive` |
 | `backend/voice/wakeword.py` | "Hey Parrot", offline |
 | `backend/vision/` | `screen` (prompts for screen questions), `imaging` (encoding the capture) |
@@ -57,6 +59,15 @@ controller. The backend never touches a widget; it reports through the `Bridge`.
 
 A company build adds providers without touching this repo: `catalog.add_spec` plus an optional `parrot_ext`
 package on the path.
+
+## Rules the tests enforce
+
+`tests/test_architecture.py` fails when a change mixes the layers again:
+
+- the backend never imports the frontend, and only `backend/platform/` uses Qt;
+- the frontend asks the controller, never a provider, the transport, the OS-specific code or the microphone;
+- an instruction to an AI model is written only in `backend/prompts/`;
+- only `backend/storage/` opens the database or swaps a file into place.
 
 ## How a request travels
 

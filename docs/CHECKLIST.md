@@ -90,7 +90,7 @@ Still open from this check:
 
 ## 1. Before every commit
 
-- [ ] `.venv/bin/python -m pytest` passes (921 tests, about 25 s, no network, nothing typed or spoken for real)
+- [ ] `.venv/bin/python -m pytest` passes (930 tests, about 25 s, no network, nothing typed or spoken for real)
 - [ ] `.venv/bin/ruff check` reports nothing (whole tree: `src`, `tests`, `scripts`)
 - [ ] `.venv/bin/mypy` reports nothing
 - [ ] A behaviour change was also seen live in `dev/Parrot Dev.app` (see `STATUS.md`, "Live testing")
@@ -210,12 +210,27 @@ Dates from the providers' own deprecation pages, read on 26 Nov 2026. Re-read th
       mixed into one `Controller` class, so behaviour and the tests are unchanged.
 - [ ] `backend/core/dictation.py` is still 630 lines: routing (what was meant) and learning from corrections
       could each be their own file.
+- [x] One module per feature (27 Nov): `engine.py`, which held six unrelated things, is split into `cleanup`,
+      `dictionary`, `styles`, `voice/stt/hygiene` and the prompts.
+- [x] Every instruction to an AI model is in `backend/prompts/`, one file per job (27 Nov)
+- [x] Everything on disk goes through `backend/storage/`: one database opener with numbered upgrade steps,
+      history on top of it, one safe write shared by settings, usage, the model list and the key file (27 Nov)
+- [x] The parrot's drawing and behaviour are in `frontend/parrot/` (27 Nov)
+- [x] 25 functions nothing called were removed (27 Nov); found with `vulture`, each checked by hand
+- [x] `tests/test_architecture.py` fails when the layers are mixed again (backend to frontend, frontend to a
+      provider, a prompt outside `prompts/`, a database opened outside `storage/`)
+- [x] Seeds and bugs: the parrot finishes turning before it pecks. Before, a peck that started mid-turn was
+      drawn upright, so the seed vanished or the bug was caught with no bend. Seen on the real screen and in
+      a test that paints every frame.
+- [ ] Usage totals and the model list are still JSON files rewritten whole; move them to tables only if they
+      ever grow or need searching.
+- [ ] Test-only helpers still in the code: `actions.last_insertion`, `lang.question_mark`, `lang.is_romanized`.
 - [x] Saving and listing history stay at a few milliseconds with 50,000 entries (tested)
 - [x] The `PARROT_DEBUG` self-test commands live in `debug.py`, loaded only when asked for; `app.py` is the Qt
       application alone
 - [x] No handler catches every exception and stays silent: each one logs at DEBUG with the traceback, or says
       on the same line why silence is right (hot OS probes, audio threads). Enforced by a test.
-- [x] `mypy` runs clean on `backend/ai/`, the pure logic in `backend/core/`, `logs.py` and `history.py`
+- [x] `mypy` runs clean on `backend/ai/`, the pure logic in `backend/core/`, `logs.py` and `backend/storage/`
       (configured in `pyproject.toml`, run in CI)
 - [ ] The five controller files are left out of the type check: the parts share the controller's state, which
       the checker cannot see. Declare that state in one typed place, then remove the override in `pyproject.toml`.

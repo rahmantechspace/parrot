@@ -24,6 +24,9 @@ mypy                                                     # must pass
 - Keep the two platforms in step: anything in `backend/platform/windows/` has a counterpart in `backend/platform/macos/`,
   or a clear reason why not.
 - Parrot's own text (prompts, UI copy) uses no em or en dashes. A test enforces it.
+- Put things where they belong: an instruction to an AI model in `backend/prompts/`, anything written to disk
+  through `backend/storage/`, the parrot's looks and behaviour in `frontend/parrot/`. The frontend asks the
+  controller; it never calls a provider or the OS. `tests/test_architecture.py` checks all of this.
 - No new dependencies without discussing them in the issue first.
 
 ## Pull requests
