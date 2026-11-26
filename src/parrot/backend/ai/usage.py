@@ -27,25 +27,49 @@ def register_prices(fn: Callable[[str], tuple | None]) -> None:
     if fn not in PRICE_HOOKS:
         PRICE_HOOKS.append(fn)
 
-# (input $/1M tokens, output $/1M tokens) - matched by regex on "provider:model", first hit wins.
+# Prices read from the providers' own pricing pages on 26 Nov 2026 (standard tier, short prompts). They are for
+# awareness: nobody is billed from this list. Re-read the pages before each release (CHECKLIST.md, section 6).
+#
+# (input $/1M tokens, output $/1M tokens) - matched by regex on "provider:model", first hit wins, so a specific
+# name comes before the family it belongs to.
 TOKEN_PRICES = [
     (r"anthropic:claude-opus-5-5", 4.0, 20.0), (r"anthropic:claude-opus", 5.0, 25.0),
     (r"anthropic:claude-sonnet-5", 2.0, 10.0), (r"anthropic:claude-sonnet", 3.0, 15.0),
     (r"anthropic:claude-haiku", 1.0, 5.0), (r"anthropic:claude-fable", 10.0, 50.0),
+    (r"openai:gpt-6-luna", 0.10, 0.50), (r"openai:gpt-5\.6-luna", 0.20, 1.20), (r"openai:gpt-6\.1-terra", 1.0, 5.0),
+    (r"openai:gpt-5\.6-terra", 2.0, 12.0), (r"openai:gpt-5\.6-sol", 4.0, 20.0), (r"openai:gpt-6\.2-astra", 8.0, 40.0),
+    (r"openai:gpt-6[\d.]*-astra", 10.0, 50.0), (r"openai:gpt-6[\d.]*-sol", 2.0, 10.0),
     (r"openai:gpt-4\.1-nano", 0.10, 0.40), (r"openai:gpt-4\.1-mini", 0.40, 1.60), (r"openai:gpt-4\.1", 2.0, 8.0),
     (r"openai:gpt-4o-mini", 0.15, 0.60), (r"openai:gpt-4o", 2.5, 10.0), (r"openai:gpt-5-nano", 0.05, 0.40),
     (r"openai:gpt-5-mini", 0.25, 2.0), (r"openai:gpt-5", 1.25, 10.0),
-    (r"gemini:.*flash-lite", 0.10, 0.40), (r"gemini:.*flash", 0.30, 2.50), (r"gemini:.*pro", 1.25, 10.0),
+    (r"gemini:gemini-2\.5-flash-lite", 0.10, 0.40), (r"gemini:gemini-3\.1-flash-lite", 0.25, 1.50),
+    (r"gemini:.*flash-lite", 0.30, 2.50),                    # 3.5 flash-lite, and what "-latest" points at
+    (r"gemini:gemini-2\.5-flash", 0.30, 2.50), (r"gemini:gemini-3-flash", 0.50, 3.00),
+    (r"gemini:.*flash", 0.75, 3.75),                         # 3.6 / 3.8 flash and "-latest"; see PRICE_CHANGES
+    (r"gemini:gemini-4-(carbon|argon)", 4.0, 20.0), (r"gemini:gemini-4-neon", 3.0, 15.0),
+    (r"gemini:gemini-4-hydrogen", 1.50, 7.50), (r"gemini:.*pro", 2.0, 12.0),
     (r"groq:llama-3\.3-70b", 0.59, 0.79), (r"groq:llama-3\.1-8b", 0.05, 0.08), (r"groq:", 0.2, 0.6),
-    (r"xai:grok-4-fast", 0.20, 0.50), (r"xai:grok-3-mini", 0.30, 0.50), (r"xai:", 3.0, 15.0),
+    (r"xai:grok-4\.(3|20)", 1.25, 2.50), (r"xai:grok-4-fast", 0.20, 0.50), (r"xai:grok-3-mini", 0.30, 0.50),
+    (r"xai:", 2.0, 6.0),                                     # grok-4.5 to 4.7
     (r"deepseek:", 0.27, 1.10), (r"mistral:.*small", 0.10, 0.30), (r"mistral:", 0.40, 2.0),
     (r"(ollama|lmstudio|local):", 0.0, 0.0),
 ]
-# $ per audio minute
-AUDIO_PRICES = [(r"openai:gpt-4o-mini-transcribe", 0.003), (r"openai:", 0.006), (r"groq:whisper-large-v3-turbo", 0.0007),
-                (r"groq:", 0.0019), (r"mistral:", 0.001), (r"local:", 0.0)]
-# $ per 1M characters (cloud voices)
-CHAR_PRICES = [(r"openai:gpt-4o-mini-tts", 12.0), (r"openai:tts-1-hd", 30.0), (r"openai:", 15.0)]
+# Prices a provider has announced for a later date: (first day "YYYY-MM-DD", regex, input, output). Asked before
+# TOKEN_PRICES once that day has come.
+PRICE_CHANGES = [
+    ("2027-01-01", r"gemini:gemini-3\.[68]-flash(?!-lite)|gemini:gemini-flash-latest", 1.50, 7.50),
+]
+# $ per audio minute (speech-to-text). Gemini bills its speech-to-text as tokens, priced above.
+AUDIO_PRICES = [(r"openai:gpt-transcribe", 0.0045), (r"openai:gpt-4o-mini-transcribe", 0.003), (r"openai:", 0.006),
+                (r"xai:", 0.10 / 60),                        # $0.10 an hour
+                (r"groq:whisper-large-v3-turbo", 0.0007), (r"groq:", 0.0019), (r"mistral:", 0.001),
+                (r"local:", 0.0)]
+# $ per 1M characters read aloud. OpenAI and xAI publish a price per character. Gemini bills its voices per
+# token of audio; the figures here are that price worked out at about 25 tokens a second and 15 characters a
+# second of speech, so they are a rougher estimate than the rest.
+CHAR_PRICES = [(r"openai:gpt-4o-mini-tts", 12.0), (r"openai:tts-1-hd", 30.0), (r"openai:", 15.0),
+               (r"xai:", 15.0),
+               (r"gemini:.*flash-lite-tts", 10.0), (r"gemini:gemini-3\.8-flash-tts", 15.0), (r"gemini:.*tts", 33.0)]
 
 
 def _lookup(table, route: str):
@@ -55,10 +79,20 @@ def _lookup(table, route: str):
     return None
 
 
-def estimate_cost(route: str, input_tokens=0, output_tokens=0, audio_seconds=0.0, characters=0) -> float | None:
+def _token_price(route: str, now: float | None = None):
+    today = datetime.fromtimestamp(time.time() if now is None else now).strftime("%Y-%m-%d")
+    for since, pattern, cost_in, cost_out in PRICE_CHANGES:
+        if today >= since and re.search(pattern, route, re.I):
+            return cost_in, cost_out
+    return _lookup(TOKEN_PRICES, route)
+
+
+def estimate_cost(route: str, input_tokens=0, output_tokens=0, audio_seconds=0.0, characters=0,
+                  now: float | None = None) -> float | None:
+    """What a request cost in USD, or None when Parrot has no price for the route."""
     cost, known = 0.0, False
     if input_tokens or output_tokens:
-        p = next((r for r in (h(route) for h in PRICE_HOOKS) if r), None) or _lookup(TOKEN_PRICES, route)
+        p = next((r for r in (h(route) for h in PRICE_HOOKS) if r), None) or _token_price(route, now)
         if p:
             cost += input_tokens / 1e6 * p[0] + output_tokens / 1e6 * p[1]
             known = True
@@ -147,7 +181,8 @@ class UsageTracker:
                 row["audio_s"] += float(getattr(usage, "audio_seconds", 0) or 0)
                 row["chars"] += int(getattr(usage, "characters", 0) or 0)
                 c = estimate_cost(route, getattr(usage, "input_tokens", 0), getattr(usage, "output_tokens", 0),
-                                  getattr(usage, "audio_seconds", 0), getattr(usage, "characters", 0))
+                                  getattr(usage, "audio_seconds", 0), getattr(usage, "characters", 0),
+                                  now=self.clock())
                 if c:
                     row["cost"] += c
             row["ms"] += int(ms)

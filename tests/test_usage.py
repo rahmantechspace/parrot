@@ -49,3 +49,47 @@ def test_a_price_hook_beats_the_built_in_table_and_unknown_routes_cost_nothing(t
 def test_token_counts_read_short():
     assert [tokens(n) for n in (0, 12, 999, 1_000, 2_345, 10_000, 123_456, 1_234_567)] == \
         ["0", "12", "999", "1.0k", "2.3k", "10k", "123k", "1.2M"]
+
+
+# ----------------------------------------------------------------------------- the built-in price list
+def test_the_models_parrot_picks_by_default_all_have_a_price():
+    """A default with no price would show as free on the Usage page and never trip the budget alert."""
+    from parrot.backend.ai.models import catalog
+    from parrot.backend.ai.providers.base import STT, TTS
+    missing = []
+    for pid in ("gemini", "openai", "xai", "anthropic", "groq", "mistral", "deepseek"):
+        for job, model in catalog.SPECS[pid].defaults.items():
+            route = f"{pid}:{model}"
+            kind = {"audio_seconds": 60} if job == STT and pid != "gemini" else \
+                {"characters": 1000} if job == TTS else {"input_tokens": 1000, "output_tokens": 1000}
+            if not U.estimate_cost(route, **kind):
+                missing.append(f"{route} ({job})")
+    assert missing == []
+
+
+def test_a_specific_model_is_priced_before_its_family():
+    def per_million(route):
+        return U.estimate_cost(route, 1_000_000, 1_000_000, now=0)
+    assert per_million("openai:gpt-6-luna") == 0.10 + 0.50
+    assert per_million("openai:gpt-5.6-terra") == 2.0 + 12.0          # not the retired gpt-5 price
+    assert per_million("openai:gpt-6.1-terra") == 1.0 + 5.0
+    assert per_million("openai:gpt-6.2-astra") == 8.0 + 40.0 and per_million("openai:gpt-6-astra") == 10.0 + 50.0
+    assert per_million("gemini:gemini-3.5-flash-lite") == 0.30 + 2.50
+    assert per_million("gemini:gemini-2.5-flash-lite") == 0.10 + 0.40
+    assert per_million("xai:grok-4.20-0309-non-reasoning") == 1.25 + 2.50 and per_million("xai:grok-4.7") == 2.0 + 6.0
+
+
+def test_speech_is_priced_by_the_minute_in_and_by_the_character_out():
+    assert abs(U.estimate_cost("openai:gpt-transcribe", audio_seconds=600) - 0.045) < 1e-9
+    assert abs(U.estimate_cost("xai:grok-voice-transcribe-2.0", audio_seconds=3600) - 0.10) < 1e-9
+    assert abs(U.estimate_cost("xai:grok-tts", characters=1_000_000) - 15.0) < 1e-9
+    assert U.estimate_cost("gemini:gemini-3.8-flash-lite-tts", characters=1_000_000) == 10.0
+
+
+def test_an_announced_price_change_applies_from_its_day():
+    from datetime import datetime
+    before, after = datetime(2026, 12, 31, 12).timestamp(), datetime(2027, 1, 1, 12).timestamp()
+    for route in ("gemini:gemini-flash-latest", "gemini:gemini-3.8-flash"):
+        assert U.estimate_cost(route, 1_000_000, 0, now=before) == 0.75
+        assert U.estimate_cost(route, 1_000_000, 0, now=after) == 1.50
+    assert U.estimate_cost("gemini:gemini-flash-lite-latest", 1_000_000, 0, now=after) == 0.30     # lite is unchanged
