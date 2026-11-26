@@ -38,6 +38,7 @@ controller. The backend never touches a widget; it reports through the `Bridge`.
 |---|---|
 | `app.py` | Qt app, single instance, tray / menu bar, Bridge (controller → UI, thread-safe) |
 | `config.py`, `secrets.py` | Settings and data files (OS data folder), migrations; API keys in the OS keychain |
+| `debug.py` | Developer self-tests, reachable only with `PARROT_DEBUG=1` |
 | `logs.py` | The log file: one line format, a logger per module, a session number on every line, the user's words kept out (`said`) |
 | `history.py` | What Parrot typed and answered: a SQLite database, old entries deleted automatically |
 | `apps.py` | Cross-platform app identity: exe names + bundle ids → one key ("outlook"), categories |

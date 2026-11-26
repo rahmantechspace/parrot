@@ -63,7 +63,7 @@ def test_no_module_writes_the_users_words_into_the_log():
     src = pathlib.Path(parrot.__file__).parent
     offenders = []
     for f in src.rglob("*.py"):
-        if f.name in ("app.py", "logs.py"):                 # app.py: the PARROT_DEBUG-only self-tests
+        if f.name in ("debug.py", "logs.py"):               # debug.py: the PARROT_DEBUG-only self-tests
             continue
         for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
             if re.search(r"log\.(info|warning|error)\(.*%r", line):

@@ -28,7 +28,7 @@ mean one clean-up request per phrase, and Parrot must not push its users' AI cos
 | 3 | Delete the old log files on the development Mac (they hold dictated text) | done |
 | 4 | The places that catch every exception and say nothing: log, or say why silence is right | done |
 | 5 | Split `backend/core/controller.py` by job | done `049fb71`, `a3b613d` |
-| 6 | Move the `PARROT_DEBUG` self-test commands out of `app.py` | open |
+| 6 | Move the `PARROT_DEBUG` self-test commands out of `app.py` | done |
 | 7 | A type checker on `backend/ai/` and `backend/core/` | open |
 | 8 | Record the macOS build and start check after the restructure | open |
 | 9 | Streamed answers seen live on one real question | waits for Rahman |
@@ -154,8 +154,8 @@ Dates from the providers' own deprecation pages, read on 26 Nov 2026. Re-read th
 - [ ] `backend/core/dictation.py` is still 630 lines: routing (what was meant) and learning from corrections
       could each be their own file.
 - [x] Saving and listing history stay at a few milliseconds with 50,000 entries (tested)
-- [ ] `app.py` (830 lines) mixes the Qt application with the `PARROT_DEBUG` self-test commands: move those to
-      `debug.py`
+- [x] The `PARROT_DEBUG` self-test commands live in `debug.py`, loaded only when asked for; `app.py` is the Qt
+      application alone
 - [x] No handler catches every exception and stays silent: each one logs at DEBUG with the traceback, or says
       on the same line why silence is right (hot OS probes, audio threads). Enforced by a test.
 - [ ] No type checker runs. Add `mypy` (or `pyright`) on `backend/ai/` and `backend/core/` first, where the interfaces live.
