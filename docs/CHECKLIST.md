@@ -23,7 +23,7 @@ mean one clean-up request per phrase, and Parrot must not push its users' AI cos
 
 | # | Task | State |
 |---|---|---|
-| 1 | OpenAI voices stop on 6 Jan 2027: accept the system-voice fallback and say so in the docs | open |
+| 1 | OpenAI voices stop on 6 Jan 2027: accept the system-voice fallback and say so in the docs | done |
 | 2 | Prices for the new models, so the Usage page and the budget alert are right | open |
 | 3 | Delete the old log files on the development Mac (they hold dictated text) | open |
 | 4 | The places that catch every exception and say nothing: log, or say why silence is right | open |
@@ -99,9 +99,11 @@ when the first one is ready.
       reading starts only when the whole answer has been written. Two fixes, in order of value:
       1. start speaking the first sentence while the rest of the answer is still streaming;
       2. play audio while it downloads instead of after (Gemini streams 24 kHz PCM, xAI has a streaming socket).
-- [ ] **OpenAI voices stop on 6 Jan 2027** (`gpt-4o-mini-tts`, `tts-1`). OpenAI's replacement speaks only
-      through its Realtime (socket) API, so OpenAI read-aloud needs the live-session work in section 3. Until
-      then a user on OpenAI alone falls back to the system voice after that date; Gemini and Grok are unaffected.
+- [x] **OpenAI voices stop on 6 Jan 2027** (`gpt-4o-mini-tts`, `tts-1`): decided on 26 Nov to accept the
+      fallback. OpenAI's replacement speaks only through its Realtime (socket) API, which Parrot does not use.
+      From that date a user with only an OpenAI key hears the computer's own voice for read-aloud (the
+      hand-over is automatic and already tested); with a Gemini or Grok key connected, Parrot uses that
+      provider's voice instead. Dictation, clean-up and answers on OpenAI are not affected.
 
 ## 5. Logs and privacy
 
@@ -128,7 +130,7 @@ Dates from the providers' own deprecation pages, read on 26 Nov 2026. Re-read th
 | When | What stops | What Parrot does |
 |---|---|---|
 | 11 Dec 2026 | OpenAI `gpt-5`, `gpt-5-mini`, `gpt-5-nano` | No longer suggested |
-| 6 Jan 2027 | OpenAI `gpt-4o-mini-tts`, `tts-1`, `tts-1-hd` | Still the OpenAI voice: see section 4 |
+| 6 Jan 2027 | OpenAI `gpt-4o-mini-tts`, `tts-1`, `tts-1-hd` | Read-aloud moves to a Gemini or Grok voice if connected, else the system voice (section 4) |
 | 14 Jan 2027 | OpenAI `gpt-4.1`, `gpt-4.1-mini`, `gpt-4o-mini` | Last in the lists; `gpt-6-luna` / `gpt-5.6-terra` lead |
 | 26 Feb 2027 | OpenAI `gpt-4o-transcribe`, `gpt-4o-mini-transcribe`, `whisper-1` | `gpt-transcribe` leads |
 

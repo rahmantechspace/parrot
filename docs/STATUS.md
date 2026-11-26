@@ -27,8 +27,8 @@ logs and release setup.
   entries are deleted automatically (default 3 months, changeable on the Privacy page).
 - **Tracing a problem:** each log line carries its session number; see [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md).
 - **Not yet seen live:** streamed answers and Grok speech (no test requests were made). **Not built:** live
-  transcription sessions and streamed voices, the two changes that would make Parrot feel instant; OpenAI's
-  voices need them after 6 Jan 2027. See the checklist, sections 3 and 4.
+  transcription sessions and streamed voices (decided against for now: they would raise users' AI costs). See
+  the checklist, sections 3 and 4.
 
 **Latest (6 Oct):** live on macOS: Excel (direct write), instructions on selected text, screen questions in
 email/chat answered in the question's language, invented-transcript filter, router stall guard. Still never
@@ -151,6 +151,8 @@ cd parrot
       them on every build: toggles showed on, app said denied)
 
 ## Known risks / open items
+- **OpenAI read-aloud ends on 6 Jan 2027** (OpenAI retires `gpt-4o-mini-tts` and `tts-1`). Accepted: Parrot
+  then reads aloud with a connected Gemini or Grok voice, or the system voice. Nothing else on OpenAI changes.
 - macOS @mentions depend on how Teams/Outlook expose their people picker to Accessibility: **beta** until tested.
 - Without signing, macOS Gatekeeper and Windows SmartScreen warn on first launch.
 - Windows has never been run on a real PC, and CI is manual-only: the Windows backend is untested code.
