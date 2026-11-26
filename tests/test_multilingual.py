@@ -430,13 +430,33 @@ class _BrokenRouter(_Router):
         raise RuntimeError("gateway down")
 
 
-def test_a_failing_cloud_voice_falls_back_to_the_built_in_voice_only_when_that_is_allowed():
-    for allowed, expect_spoken in ((True, True), (False, False)):
-        sp = _speaker([EN], _BrokenRouter(), {"voice_engine": "cloud", "offline_voice": allowed})
-        done = threading.Event()
-        sp.speak("Hello there.", on_done=done.set)
-        assert done.wait(5)
-        assert bool(sp.platform.spoken) is expect_spoken
+def test_a_failing_cloud_voice_is_reported_and_never_replaced_by_the_built_in_voice():
+    from parrot.backend.ai import AIError
+
+    class Retired(_Router):
+        def speak(self, text, voice=None, speed=1.0, timeout=30):
+            raise AIError("OpenAI doesn't offer gpt-4o-mini-tts (or it was retired).", provider="openai")
+
+        def describe(self, job):
+            return "OpenAI · gpt-4o-mini-tts"
+    for router, model, reason in (
+            (Retired(), "OpenAI · gpt-4o-mini-tts", "OpenAI doesn't offer gpt-4o-mini-tts (or it was retired)."),
+            (_BrokenRouter(), "the cloud voice", "The voice service could not be reached.")):
+        for built_in_allowed in (True, False):
+            sp = _speaker([EN], router, {"voice_engine": "cloud", "offline_voice": built_in_allowed})
+            told, done = [], threading.Event()
+            sp.on_problem = lambda model, why, told=told: told.append((model, why))
+            sp.speak("Hello there. This is the second sentence.", on_done=done.set)
+            assert done.wait(5)
+            assert sp.platform.spoken == []                       # no other voice steps in
+            assert told == [(model, reason)]                      # told once, with the voice model named
+
+
+def test_the_user_is_told_which_voice_model_has_the_problem(ctrl):
+    ctrl.speaker().on_problem("OpenAI · gpt-4o-mini-tts", "OpenAI doesn't offer gpt-4o-mini-tts (or it was retired).")
+    state, title, sub = ctrl.ui.shown("error")[-1][1:4]
+    assert title == "Couldn't read this aloud"
+    assert "OpenAI · gpt-4o-mini-tts" in sub and "retired" in sub and "Settings" in sub
 
 
 def test_voice_routing_romanized_hinglish_uses_an_english_voice_without_cloud():

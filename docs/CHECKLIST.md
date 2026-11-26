@@ -31,7 +31,7 @@ mean one clean-up request per phrase, and Parrot must not push its users' AI cos
 
 | # | Task | State |
 |---|---|---|
-| 1 | OpenAI voices stop on 6 Jan 2027: accept the system-voice fallback and say so in the docs | done |
+| 1 | OpenAI voices stop on 6 Jan 2027: no silent switch to the system voice; Parrot says which voice model has the problem | done |
 | 2 | Prices for the new models, so the Usage page and the budget alert are right | done `d1a7b9f` |
 | 3 | Delete the old log files on the development Mac (they hold dictated text) | done |
 | 4 | The places that catch every exception and say nothing: log, or say why silence is right | done |
@@ -47,7 +47,7 @@ mean one clean-up request per phrase, and Parrot must not push its users' AI cos
 
 ## 1. Before every commit
 
-- [ ] `.venv/bin/python -m pytest` passes (913 tests, about 25 s, no network, nothing typed or spoken for real)
+- [ ] `.venv/bin/python -m pytest` passes (914 tests, about 25 s, no network, nothing typed or spoken for real)
 - [ ] `.venv/bin/ruff check` reports nothing (whole tree: `src`, `tests`, `scripts`)
 - [ ] `.venv/bin/mypy` reports nothing
 - [ ] A behaviour change was also seen live in `dev/Parrot Dev.app` (see `STATUS.md`, "Live testing")
@@ -105,17 +105,19 @@ sends each to speech-to-text while you are still talking → on release only the
 when the first one is ready.
 
 - [x] First sentence is short on purpose so audio starts sooner; the beak follows the real loudness
-- [x] A failing cloud voice hands over to the system voice mid-answer
+- [x] A failing cloud voice is never replaced by the system voice: reading stops and a message names the
+      voice model with the problem (decided 26 Nov)
 - [x] Voices carry over between OpenAI, Gemini and Grok (closest match)
 - [ ] **First sound is about 3 s after the answer** on cloud voices: each sentence is one full request, and
       reading starts only when the whole answer has been written. Two fixes, in order of value:
       1. start speaking the first sentence while the rest of the answer is still streaming;
       2. play audio while it downloads instead of after (Gemini streams 24 kHz PCM, xAI has a streaming socket).
-- [x] **OpenAI voices stop on 6 Jan 2027** (`gpt-4o-mini-tts`, `tts-1`): decided on 26 Nov to accept the
-      fallback. OpenAI's replacement speaks only through its Realtime (socket) API, which Parrot does not use.
-      From that date a user with only an OpenAI key hears the computer's own voice for read-aloud (the
-      hand-over is automatic and already tested); with a Gemini or Grok key connected, Parrot uses that
-      provider's voice instead. Dictation, clean-up and answers on OpenAI are not affected.
+- [x] **OpenAI voices stop on 6 Jan 2027** (`gpt-4o-mini-tts`, `tts-1`). OpenAI's replacement speaks only
+      through its Realtime (socket) API, which Parrot does not use. From that date a user whose voice model is
+      OpenAI's sees "Couldn't read this aloud" with the model's name and picks another voice in Settings.
+      Dictation, clean-up and answers on OpenAI are not affected.
+- [ ] Decide: when the chosen cloud voice fails and another provider's cloud voice is connected (Gemini,
+      Grok), the router still uses that one without a message. Either tell the user then too, or stop there as well.
 
 ## 5. Logs and privacy
 
@@ -142,7 +144,7 @@ Dates from the providers' own deprecation pages, read on 26 Nov 2026. Re-read th
 | When | What stops | What Parrot does |
 |---|---|---|
 | 11 Dec 2026 | OpenAI `gpt-5`, `gpt-5-mini`, `gpt-5-nano` | No longer suggested |
-| 6 Jan 2027 | OpenAI `gpt-4o-mini-tts`, `tts-1`, `tts-1-hd` | Read-aloud moves to a Gemini or Grok voice if connected, else the system voice (section 4) |
+| 6 Jan 2027 | OpenAI `gpt-4o-mini-tts`, `tts-1`, `tts-1-hd` | Parrot says the voice model has a problem; the user picks another voice (section 4) |
 | 14 Jan 2027 | OpenAI `gpt-4.1`, `gpt-4.1-mini`, `gpt-4o-mini` | Last in the lists; `gpt-6-luna` / `gpt-5.6-terra` lead |
 | 26 Feb 2027 | OpenAI `gpt-4o-transcribe`, `gpt-4o-mini-transcribe`, `whisper-1` | `gpt-transcribe` leads |
 

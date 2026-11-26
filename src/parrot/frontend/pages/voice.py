@@ -82,8 +82,8 @@ class VoicePage(Page):
         eng = Segmented([("system", "Built-in voice"), ("cloud", "Cloud voice")], s.get("voice_engine") or "system")
         eng.changed.connect(lambda v: (s.set("voice_engine", v), self._voice_source_changed()))
         read.add(SettingRow("Voice source", "Built-in voices work offline; cloud voices sound more natural.", eng))
-        read.add(SettingRow("Built-in voice", "Let the computer's own voice speak: as your source, or as a backup when "
-                            "the cloud voice can't. Off: cloud voice only, quiet if it can't speak.",
+        read.add(SettingRow("Built-in voice", "Let the computer's own voice speak. Off: cloud voice only. If a cloud voice "
+                            "has a problem, Parrot tells you and does not switch voices on its own.",
                             Toggle(bool(s.get("offline_voice", True)), lambda on: s.set("offline_voice", on))))
         from parrot.frontend.voice_picker import VoicePicker
         self.voice_picker = VoicePicker(self.app)

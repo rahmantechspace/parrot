@@ -25,6 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 from parrot import logs
+from parrot.backend.ai import AIError
 from parrot.backend.core import lang as _lang
 from parrot.backend.voice.tts import expressive
 from parrot.backend.voice.tts.audio_codec import Pipeline, chunk_text, decode_audio, resample
@@ -60,6 +61,21 @@ class Speaker:
         self.last_engine: str | None = None
         self.last_latency_ms: int | None = None
         self.volume = 0.9
+        self.on_problem: Callable[[str, str], None] | None = None     # (voice model, what went wrong)
+
+    def _report(self, error: Exception) -> None:
+        """Tell the user the cloud voice did not work, naming the voice model that was asked."""
+        if self.on_problem is None:
+            return
+        try:
+            route = self.router.describe("tts")
+        except Exception:
+            route = ""
+        reason = str(error) if isinstance(error, AIError) else "The voice service could not be reached."
+        try:
+            self.on_problem(route or "the cloud voice", reason)
+        except Exception:
+            log.exception("reporting the voice problem failed")
 
     # ------------------------------------------------------------------ voices
     def system_voices(self):
@@ -199,7 +215,8 @@ class Speaker:
         return resample(pcm, rate, SAMPLE_RATE)
 
     def _audio(self, job):
-        """Yield (index, count, pcm) for the job; a failing cloud voice hands over to the system voice."""
+        """Yield (index, count, pcm) for the job. A cloud voice that fails is not replaced by another voice:
+        reading stops and the user is told which voice model has the problem."""
         texts = self._texts(job)
         done = 0
         if job.engine == "cloud":
@@ -211,19 +228,12 @@ class Speaker:
                         return
                     yield done, len(texts), pcm
                     done += 1
-                return
             except Exception as e:
-                if not self.settings.get("offline_voice", True):
-                    log.warning("voice: cloud voice failed (%s); the built-in voice is off, so staying quiet", e)
-                    return
-                fallback = next((v for v in self.system_voices()), None)
-                if fallback is None:
-                    log.warning("voice: cloud voice failed (%s) and no system voice is available", e)
-                    return
-                log.warning("voice: cloud voice failed (%s); finishing with the system voice", e)
-                job.voice_id = job.voice_id or fallback.id
+                log.warning("voice: cloud voice failed (%s); not reading aloud", e)
+                self._report(e)
             finally:
                 pipe.cancel()
+            return
         for i in range(done, len(texts)):
             if self._stale(job):
                 return

@@ -98,7 +98,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "speak_answers": False,
     "expressive": True,
     "voice_engine": "system",        # "system" (offline) | "cloud"
-    "offline_voice": True,           # the computer's own voice may speak: as the source, or as backup when the cloud fails
+    "offline_voice": True,           # the computer's own voice may speak (never as a silent stand-in for a failing cloud voice)
     "voice_name": None,
     "cloud_voice": "alloy",
     "cloud_voices": {},              # provider -> the voice chosen for it (each provider has its own voices)

@@ -164,7 +164,15 @@ class Answers:
         if self._speaker is None:
             from parrot.backend.voice.tts.speaker import Speaker
             self._speaker = Speaker(self.platform, self.router, self.settings)
+            self._speaker.on_problem = self._voice_problem
         return self._speaker
+
+    def _voice_problem(self, voice_model: str, reason: str) -> None:
+        """The chosen cloud voice did not work. Parrot does not quietly speak with another voice: it says which
+        voice model has the problem, so the user can pick one that works."""
+        self.ui.show("error", "Couldn't read this aloud",
+                     f"The voice model {voice_model} has a problem. {reason} Pick another one in Settings, Voice.",
+                     duration=7)
 
     def speak(self, text: str, force: bool = False, question: str = "") -> None:
         if not (force or self.settings.get("speak_answers", False)) or not text:
