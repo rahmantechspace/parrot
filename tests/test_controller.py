@@ -341,6 +341,30 @@ def test_short_phrases_skip_the_ai(ctrl, monkeypatch):
     assert not [c for c in ctrl.router.calls if c[0] == "polish"]
 
 
+def test_a_chosen_output_language_is_never_overruled(ctrl, monkeypatch):
+    """Seen live with "Write my text in: English": Hindi speech was translated by one provider and kept as
+    Hinglish by another, because the prompt said both "translate" and "do not translate"."""
+    monkeypatch.setattr(dictation, "has_speech", lambda s, **k: True)
+    ctrl.settings.set("output_language", "English")
+    for said in ("Kal ki meeting postpone ho gayi hai, to please apna calendar update kar lo.",
+                 "नमस्ते, कल सुबह दस बजे हमारी मीटिंग है।", "Hola amigos"):          # the last one is short
+        ctrl.router.calls.clear()
+        monkeypatch.setattr(ctrl, "_transcript", lambda s, live, said=said: (said, 1))
+        ctrl._process_inner(np.zeros(16000, dtype=np.int16), "dictate", app("notepad.exe"), None, time.perf_counter())
+        system = [c for c in ctrl.router.calls if c[0] == "polish"][0][1]             # the AI is asked every time
+        assert "Write the final text in English" in system
+        assert "CODE-SWITCHING" not in system and "Do not translate" not in system
+    ctrl.router.calls.clear()                                    # already in that language: short phrases stay quick
+    monkeypatch.setattr(ctrl, "_transcript", lambda s, live: ("sounds good", 1))
+    ctrl._process_inner(np.zeros(16000, dtype=np.int16), "dictate", app("notepad.exe"), None, time.perf_counter())
+    assert ctrl.plat.inserted[-1] == "Sounds good." and not [c for c in ctrl.router.calls if c[0] == "polish"]
+    ctrl.settings.set("output_language", "Same as spoken")       # nothing chosen: mixed speech stays as spoken
+    ctrl.router.calls.clear()
+    monkeypatch.setattr(ctrl, "_transcript", lambda s, live: ("Kal ki meeting postpone ho gayi hai yaar.", 1))
+    ctrl._process_inner(np.zeros(16000, dtype=np.int16), "dictate", app("notepad.exe"), None, time.perf_counter())
+    assert "CODE-SWITCHING" in [c for c in ctrl.router.calls if c[0] == "polish"][0][1]
+
+
 def test_email_gets_the_users_sign_off(ctrl, monkeypatch):
     monkeypatch.setattr(dictation, "has_speech", lambda s, **k: True)
     monkeypatch.setattr(ctrl, "_transcript", lambda s, live: ("hi priya the report is attached best regards", 1))

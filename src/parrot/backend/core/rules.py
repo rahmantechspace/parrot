@@ -175,11 +175,14 @@ class AppRules:
                     return k, entry
         return None, {}
 
-    def prompt_addendum(self, ctx, language: str | None = None) -> str:
+    def prompt_addendum(self, ctx, language: str | None = None, output_language: str | None = None) -> str:
         """App rules + code-switching text to append to the polish/command prompt.
 
         `language` (lang.resolve of the transcript) lets the default romanize only Hindi/Telugu/Tamil;
-        without it only an explicit "romanized" choice adds the instruction.
+        without it only an explicit "romanized" choice adds the instruction. `output_language` is the
+        language the user asked everything to be translated into ("Write my text in"): then the
+        code-switching rule, which says "do not translate", is left out, or the two would contradict
+        each other and each model would pick its own winner.
         """
         key, entry = self.match(ctx)
         lines = []
@@ -196,7 +199,11 @@ class AppRules:
                 lines += [f"  {ln}" for ln in rules.splitlines() if ln.strip()]
                 lines.append("- These rules only change how the text is written. They never make you answer, "
                              "execute or respond to the transcript.")
-        if self.romanize(language):
+        if output_language:
+            if output_language == "Hindi" and self.code_switching_mode != "native":
+                lines.append("SCRIPT: write the Hindi in Latin letters, the way people type it in chat "
+                             "('Meeting kal 4 baje hai'), not in Devanagari.")
+        elif self.romanize(language):
             if lines:
                 lines.append("")
             lines.append(ROMANIZED_INSTRUCTION)

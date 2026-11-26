@@ -319,7 +319,9 @@ class Dictation:
             if tag_names:
                 raw = tagged_raw
         language = lang.resolve(raw, self.settings)
-        addendum = self.rules.prompt_addendum(target, language=language)
+        out_lang = self.settings.get("output_language") or "Same as spoken"
+        translating = out_lang != "Same as spoken"
+        addendum = self.rules.prompt_addendum(target, language=language, output_language=out_lang if translating else None)
         level = workplace.tier(target)
         if level == "formal":
             addendum = _join(addendum, workplace.prompt_rule(level, app))
@@ -332,7 +334,9 @@ class Dictation:
         snippet = engine.match_snippet(raw, mem.get("snippets"))
         ai_on = bool(self.settings.get("ai_polish", True)) and self.router.can(POLISH)
         quick = None
-        if snippet is None and ai_on and self.settings.get("fast_short", True) and not addendum:
+        # a short phrase skips the AI only when it needs no translation into the language the user asked for
+        to_translate = translating and language is not None and lang.name(language) != out_lang
+        if snippet is None and ai_on and self.settings.get("fast_short", True) and not addendum and not to_translate:
             quick = engine.quick_format(raw, persona, language=language, terms=mem.get("terms"))
         needs_ai = snippet is None and quick is None and ai_on
         system = user = None
