@@ -469,8 +469,8 @@ def test_the_user_is_told_which_voice_is_reading_when_another_one_steps_in(ctrl)
     notes = [e for e in ctrl.ui.events if e[0] == "notify"]
     assert len(notes) == 1
     title, body = notes[0][1:3]
-    assert title == "Reading aloud with Google Gemini · gemini-3.1-flash-preview-tts"
-    assert "OpenAI · gpt-4o-mini-tts has a problem" in body and "retired" in body and "Settings, Voice" in body
+    assert title == "Voice is now via Google Gemini"
+    assert "OpenAI's voice has a problem" in body and "Settings, Voice" in body
 
 
 def test_voice_routing_romanized_hinglish_uses_an_english_voice_without_cloud():

@@ -52,10 +52,8 @@ class Answers:
         self._fallback_told[key] = time.time()
         a, b = SPECS[wanted.provider].name, SPECS[used.provider].name
         log.info("fallback: %s could not do %s (%s); %s did it", wanted, job, error, used)
-        if job == "tts":                       # a voice: name both models, the one that failed and the one speaking
-            self.ui.notify(f"Reading aloud with {b} · {used.model}",
-                           f"The voice model {a} · {wanted.model} has a problem. {str(error)[:140]} "
-                           "You can change the voice in Settings, Voice.")
+        if job == "tts":                       # a voice: one short line saying who is speaking now
+            self.ui.notify(f"Voice is now via {b}", f"{a}'s voice has a problem. You can change it in Settings, Voice.")
             return
         self.ui.notify(f"Parrot used {b} instead of {a}", f"{str(error)[:140]} You can change models in AI providers.")
 

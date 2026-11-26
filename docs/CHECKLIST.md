@@ -117,7 +117,7 @@ when the first one is ready.
       OpenAI's sees "Couldn't read this aloud" with the model's name and picks another voice in Settings.
       Dictation, clean-up and answers on OpenAI are not affected.
 - [x] When the chosen cloud voice fails and another provider's cloud voice is connected (Gemini, Grok), that
-      one reads, and a notice says which voice is reading now and which model has the problem (once an hour;
+      one reads, and a short notice says so, for example "Voice is now via Google Gemini" (once an hour;
       decided 26 Nov). With one provider only, reading stops with the message above.
 - [ ] Later: speech-to-text and read-aloud that run on the computer with small local models, built in
       (today offline speech needs the optional Whisper install; there is no built-in offline cloud-quality voice).
