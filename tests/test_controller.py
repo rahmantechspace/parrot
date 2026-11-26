@@ -10,6 +10,7 @@ from fakes import wait_for
 from parrot import config
 from parrot.apps import AppContext
 from parrot.backend.core import controller as core
+from parrot.backend.core import session
 from parrot.backend.platform.base import InsertResult
 
 
@@ -129,7 +130,7 @@ def test_hold_on_parrot_dictates(sess):
 
 
 def test_forgotten_hands_free_session_stops_itself(sess, monkeypatch):
-    monkeypatch.setattr(core, "SILENCE_AUTOSTOP_S", 0.3)
+    monkeypatch.setattr(session, "SILENCE_AUTOSTOP_S", 0.3)
     sess.begin_recording("dictate", style="toggle")
     sess.recorder.last_voice = 0.0
     assert wait_for(lambda: sess.rec is None, timeout=3)

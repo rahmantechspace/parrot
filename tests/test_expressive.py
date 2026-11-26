@@ -4,7 +4,7 @@ import random
 import numpy as np
 import pytest
 
-from parrot.backend.core import controller as core
+from parrot.backend.core import session
 from parrot.backend.voice.stt import audio
 from parrot.backend.voice.tts import expressive as ex
 
@@ -81,7 +81,7 @@ def test_chirps_exist_for_every_cue():
 
 def test_no_sounds_during_a_call(ctrl, monkeypatch):
     played = []
-    monkeypatch.setattr(core, "play_cue", lambda name, style="tones": played.append((name, style)))
+    monkeypatch.setattr(session, "play_cue", lambda name, style="tones": played.append((name, style)))
     ctrl.plat.mic_busy = True
     ctrl._cue("start")
     assert played == []
@@ -93,7 +93,7 @@ def test_no_sounds_during_a_call(ctrl, monkeypatch):
 @pytest.mark.parametrize("style", ["chirps", "classic", "soft"])
 def test_each_sound_style_plays_its_own_sounds(ctrl, monkeypatch, style):
     played = []
-    monkeypatch.setattr(core, "play_cue", lambda name, style="tones": played.append((name, style)))
+    monkeypatch.setattr(session, "play_cue", lambda name, style="tones": played.append((name, style)))
     ctrl.settings.set("sound_style", style)
     ctrl._cue("start")
     assert played == [("start", style)]
@@ -101,7 +101,7 @@ def test_each_sound_style_plays_its_own_sounds(ctrl, monkeypatch, style):
 
 def test_sounds_off_is_silent_and_old_setting_is_respected(ctrl, monkeypatch, tmp_path):
     played = []
-    monkeypatch.setattr(core, "play_cue", lambda name, style="tones": played.append(name))
+    monkeypatch.setattr(session, "play_cue", lambda name, style="tones": played.append(name))
     ctrl.settings.set("sound_style", "off")
     ctrl._cue("start")
     assert played == [] and ctrl.sound_style() == "off"
@@ -118,7 +118,7 @@ def test_sounds_off_is_silent_and_old_setting_is_respected(ctrl, monkeypatch, tm
 
 def test_voice_style_and_sounds_are_separate(ctrl, monkeypatch):
     played = []
-    monkeypatch.setattr(core, "play_cue", lambda name, style="tones": played.append(style))
+    monkeypatch.setattr(session, "play_cue", lambda name, style="tones": played.append(style))
     ctrl.settings.set("expressive", False)
     ctrl._cue("done")
     assert played == ["chirps"]
