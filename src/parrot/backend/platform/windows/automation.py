@@ -219,7 +219,7 @@ def focused_text() -> str | None:
                 if v is not None:
                     return str(v)
         except Exception:
-            pass
+            pass   # this control does not offer it: the next way is tried
         pat = el.GetCurrentPattern(10014)              # TextPattern
         if pat:
             tp = pat.QueryInterface(mod.IUIAutomationTextPattern)

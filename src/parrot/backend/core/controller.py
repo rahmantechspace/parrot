@@ -150,17 +150,17 @@ class Controller:
             try:
                 fn()
             except Exception:
-                pass
+                log.debug("shutdown: a part did not stop cleanly", exc_info=True)
         if self._speaker is not None:
             try:
                 self._speaker.close()
             except Exception:
-                pass
+                log.debug("shutdown: closing the voice failed", exc_info=True)
         if self.wake is not None:
             try:
                 self.wake.stop()
             except Exception:
-                pass
+                log.debug("shutdown: stopping the wake word failed", exc_info=True)
 
     def hotkey_combo(self, name: str = "dictate") -> str:
         key = {"dictate": "hotkey", "command": "command_hotkey", "learn": "learn_hotkey",
@@ -234,14 +234,14 @@ class Controller:
             try:
                 self.wake.pause()
             except Exception:
-                pass
+                log.debug("wake word: pause failed", exc_info=True)
 
     def _wake_resume(self) -> None:
         if self.wake is not None and self.rec is None and not self.speaking:
             try:
                 self.wake.resume()
             except Exception:
-                pass
+                log.debug("wake word: resume failed", exc_info=True)
 
     # ================================================================== shortcuts
     def _on_key_down(self, name: str) -> None:
@@ -263,7 +263,7 @@ class Controller:
                 self.ui.show("error", "Something went wrong", "Parrot hit a problem starting. Details are in the log.",
                              duration=5)
             except Exception:
-                pass
+                log.debug("could not show the start-up error", exc_info=True)
 
     def _key_down(self, name: str, t: float) -> None:
         if name in ("dictate", "command"):
@@ -485,7 +485,7 @@ class Controller:
                 if self.platform.mic_busy_elsewhere():
                     return                       # in a call: stay quiet
             except Exception:
-                pass
+                log.debug("could not tell whether the microphone is in use elsewhere", exc_info=True)
         play_cue(name, style=style)
 
     def preview_sound(self, style: str) -> None:
@@ -1084,7 +1084,7 @@ class Controller:
         try:
             self.usage.record_dictation(words)
         except Exception:
-            pass
+            log.debug("usage metering failed", exc_info=True)
         log.info("dictation done: total=%dms stt=%dms polish=%dms via=%s words=%d", total_ms, stt_ms, polish_ms,
                  how, words)
         self._record("dictate", target.label, persona, raw, text, spoken_s, words, stt_ms=stt_ms,
@@ -1241,7 +1241,7 @@ class Controller:
         try:
             denied = self.platform.permissions().get("screen") == "denied"
         except Exception:
-            pass
+            log.debug("could not read the screen permission", exc_info=True)
         log.info("screen question but no capture: permission %s, window %s (%s)",
                  "DENIED" if denied else "ok", target.window, target.label)
         self.ui.hide()
@@ -1657,7 +1657,7 @@ class Controller:
             try:
                 self._speaker.stop()
             except Exception:
-                pass
+                log.debug("stopping the voice failed", exc_info=True)
         self.speaking = False
         self.speak_level = 0.0
 

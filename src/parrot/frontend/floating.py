@@ -56,7 +56,7 @@ class FloatingWindow(QWidget):
                 if msg.message == WM_MOUSEACTIVATE:
                     return True, MA_NOACTIVATE
             except Exception:
-                pass
+                pass   # not a message we can read: Qt handles it (runs for every native event, so no logging)
         return super().nativeEvent(event_type, message)
 
     # ------------------------------------------------------------------ geometry helpers

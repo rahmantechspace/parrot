@@ -104,7 +104,7 @@ class _PerMonitorDpi:
             try:
                 _user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(self.old))
             except Exception:
-                pass
+                pass   # the capture is already taken; nothing depends on the old DPI mode
         return False
 
 
@@ -116,7 +116,7 @@ def _is_cloaked(hwnd: int) -> bool:
         if _dwm.DwmGetWindowAttribute(wt.HWND(hwnd), DWMWA_CLOAKED, ctypes.byref(val), ctypes.sizeof(val)) == 0:
             return bool(val.value)
     except Exception:
-        pass
+        pass   # no answer from the window manager: treated as not cloaked
     return False
 
 
@@ -136,7 +136,7 @@ def _frame_rect(hwnd: int, fallback: wt.RECT) -> wt.RECT:
                                           ctypes.sizeof(r)) == 0 and r.right > r.left and r.bottom > r.top:
                 return r
         except Exception:
-            pass
+            pass   # no answer from the window manager: the plain window rectangle below is used
     return fallback
 
 

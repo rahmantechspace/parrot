@@ -66,7 +66,7 @@ def wants_screen(question: str) -> bool:
         if needs_selection(q) or _ABOUT_SCREEN.search(q):
             return True                      # incl. "do you see my screen?", "explain what you see"
     except Exception:  # pragma: no cover
-        pass
+        pass   # promised never to raise: the plain wording check below still answers
     return bool(_SCREEN_REF.search(q))
 
 

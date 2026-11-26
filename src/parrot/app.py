@@ -92,7 +92,7 @@ class ParrotApp(QObject):
         try:
             QGuiApplication.styleHints().colorSchemeChanged.connect(lambda _s: self.apply_theme())
         except Exception:
-            pass
+            pass   # a Qt without the colour-scheme signal: the theme follows at the next start
         self.platform = _platform.get()
         self.bridge = Bridge()
         self._connect_bridge()
@@ -465,7 +465,7 @@ class ParrotApp(QObject):
             if "Parrot Dev.app" in parent:
                 return "Parrot Dev"
         except Exception:
-            pass
+            log.debug("could not look at the parent process", exc_info=True)
         return "the app you started Parrot from"
 
     def ask_typing_permission(self):

@@ -421,7 +421,7 @@ class WakeWordListener:
         except queue.Full:
             self.dropped += 1
         except Exception:
-            pass
+            pass   # audio thread: it must never raise, and logging here could stall the stream
 
     def _open_stream(self):
         with self._lock:
@@ -447,11 +447,11 @@ class WakeWordListener:
             try:
                 s.stop()
             except Exception:
-                pass
+                log.debug("wake word: stopping the stream failed", exc_info=True)
             try:
                 s.close()
             except Exception:
-                pass
+                log.debug("wake word: closing the stream failed", exc_info=True)
 
     def _drain(self):
         try:

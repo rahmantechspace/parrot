@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import threading
 import unicodedata
 
 import numpy as np
+
+log = logging.getLogger(__name__)
 
 SAMPLE_RATE = 24000
 BLOCK_S = 0.04                   # 25 beak-level updates per second
@@ -233,4 +236,4 @@ class Output:
                 s.abort()
                 s.close()
             except Exception:
-                pass
+                log.debug("closing the audio output failed", exc_info=True)

@@ -120,7 +120,7 @@ def transcribe_file(path: str, router, language_hint: str | None = None, languag
             try:
                 progress(done[0] / len(pieces))
             except Exception:
-                pass
+                log.debug("the progress callback failed", exc_info=True)
 
     with ThreadPoolExecutor(max_workers=3, thread_name_prefix="file-stt") as pool:
         list(pool.map(work, range(len(pieces))))

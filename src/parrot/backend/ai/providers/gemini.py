@@ -158,7 +158,7 @@ class GeminiProvider(Provider):
         try:
             http.session().head(self.base_url + "/", timeout=(4, 4))
         except Exception:
-            pass
+            pass   # a head start only: the real request reports a connection problem
 
     def reachable(self, timeout: float = 4.0) -> bool:
         try:

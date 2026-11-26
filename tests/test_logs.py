@@ -81,6 +81,22 @@ def test_every_module_logs_under_its_own_name():
     assert shared == []
 
 
+def test_no_failure_is_swallowed_without_a_word():
+    """Catching everything and doing nothing hides faults. Such a handler either logs (at DEBUG, with the
+    traceback) or says on the same line why silence is right there."""
+    import pathlib
+
+    import parrot
+    src = pathlib.Path(parrot.__file__).parent
+    silent = []
+    for f in src.rglob("*.py"):
+        lines = f.read_text(encoding="utf-8").splitlines()
+        for n, line in enumerate(lines[:-1], 1):
+            if re.match(r"\s*except( (Base)?Exception)?( as \w+)?:", line) and re.fullmatch(r"\s*pass\s*", lines[n]):
+                silent.append(f"{f.relative_to(src)}:{n}")
+    assert silent == []
+
+
 # ----------------------------------------------------------------------------- sessions
 def test_every_line_of_a_session_carries_its_number_on_any_thread(parrot_log):
     import threading

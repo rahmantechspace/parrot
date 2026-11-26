@@ -124,7 +124,7 @@ class MacPlatform(Platform):
                 if b[2] >= r.size.width and b[3] >= r.size.height:
                     return True
         except Exception:
-            pass
+            log.debug("could not read the display list", exc_info=True)
         return False
 
     def caret_position(self, timeout: float = 0.15) -> CaretInfo | None:

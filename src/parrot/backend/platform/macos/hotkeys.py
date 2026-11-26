@@ -116,7 +116,7 @@ class MacHotkeys(HotkeyBackend):
         try:
             call_on_main(self._unregister_all, wait=True)
         except Exception:
-            pass
+            log.debug("unregistering the shortcuts failed", exc_info=True)
 
     def _unregister_all(self):
         for ref in self._refs.values():
@@ -153,7 +153,7 @@ class MacHotkeys(HotkeyBackend):
         try:
             call_on_main(lambda: self._unregister(name), wait=True)
         except Exception:
-            pass
+            log.debug("unregistering a shortcut failed", exc_info=True)
 
     def _unregister(self, name):
         ref = self._refs.pop(name, None)

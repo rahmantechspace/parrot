@@ -127,7 +127,7 @@ def virtual_screen():
         if w > 0 and h > 0:
             return x, y, x + w, y + h
     except Exception:
-        pass
+        pass   # no answer from Windows: the fallback below applies
     return -32000, -32000, 32000, 32000
 
 
@@ -325,7 +325,7 @@ class _UIA:
             uia.ConnectionTimeout = UIA_TIMEOUT_MS
             uia.TransactionTimeout = UIA_TIMEOUT_MS
         except Exception:
-            pass
+            pass   # the timeouts are a safety net that older Windows versions do not have
         self.uia = uia
 
 
@@ -354,7 +354,7 @@ def _range_caret(rng, source) -> CaretInfo | None:
             x, t, w, h = rs[0]
             return _make(x, t, 1, h, source, True)
     except Exception:
-        pass
+        pass   # this control does not offer it: the next way is tried
     try:  # at end of text: character before the caret -> its right edge
         r = rng.Clone()
         if r.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, -1):
@@ -363,7 +363,7 @@ def _range_caret(rng, source) -> CaretInfo | None:
                 x, t, w, h = rs[-1]
                 return _make(x + w, t, 1, h, source, True)
     except Exception:
-        pass
+        pass   # this control does not offer it: the next way is tried
     return None
 
 
@@ -379,7 +379,7 @@ def _text_pattern_caret(ctx, el) -> CaretInfo | None:
                 if info:
                     return info
     except Exception:
-        pass
+        pass   # this control does not offer it: the next way is tried
     try:
         p = el.GetCurrentPattern(UIA_TextPatternId)
         if p:
@@ -388,7 +388,7 @@ def _text_pattern_caret(ctx, el) -> CaretInfo | None:
             if sel and sel.Length > 0:
                 return _range_caret(sel.GetElement(0), "uia-selection")
     except Exception:
-        pass
+        pass   # this control does not offer it: the next way is tried
     return None
 
 
@@ -409,7 +409,7 @@ def _uia_caret(ctx) -> CaretInfo | None:
         if info:
             ctx.offer(info)
     except Exception:
-        pass
+        pass   # this control does not offer it: the next way is tried
     info = _text_pattern_caret(ctx, el)
     if info:
         return info
@@ -425,7 +425,7 @@ def _uia_caret(ctx) -> CaretInfo | None:
             if info:
                 return info
     except Exception:
-        pass
+        pass   # this control does not offer it: the next way is tried
     return None
 
 

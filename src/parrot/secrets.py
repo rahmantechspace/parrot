@@ -167,7 +167,7 @@ def set_key(provider_id: str, key: str | None) -> None:
             try:
                 kr.delete_password(SERVICE, provider_id)
             except Exception:
-                pass
+                log.debug("keychain: nothing deleted", exc_info=True)
         return
     if kr is not None:
         try:

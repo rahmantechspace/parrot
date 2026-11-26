@@ -140,7 +140,7 @@ def foreground_app() -> AppContext:
     try:
         name = psutil.Process(pid.value).name().lower()
     except Exception:
-        pass
+        pass   # process gone or not readable: an empty name means an unknown app
     return AppContext(process=name, title=buf.value, name=name.removesuffix(".exe"), pid=pid.value,
                       window=int(hwnd or 0))
 
@@ -200,7 +200,7 @@ def get_clipboard_text():
         try:
             win32clipboard.CloseClipboard()
         except Exception:
-            pass
+            pass   # the clipboard was not open
 
 
 _CF_HTML = None
@@ -236,7 +236,7 @@ def set_clipboard_text(text, html=None, attempts=5):
             try:
                 win32clipboard.CloseClipboard()
             except Exception:
-                pass
+                pass   # the clipboard was not open
         time.sleep(0.06 * (attempt + 1))
     return False
 

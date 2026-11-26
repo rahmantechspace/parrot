@@ -75,7 +75,7 @@ def app_element(pid: int):
     try:
         AS.AXUIElementSetMessagingTimeout(el, TIMEOUT_S)
     except Exception:
-        pass
+        pass   # the timeout is a safety net; the element works without it
     with _lock:
         first = pid not in _manual_done
         _manual_done.add(pid)
@@ -104,7 +104,7 @@ def system_element():
     try:
         AS.AXUIElementSetMessagingTimeout(el, TIMEOUT_S)
     except Exception:
-        pass
+        pass   # the timeout is a safety net; the element works without it
     return el
 
 
@@ -130,7 +130,7 @@ def _rect(value) -> tuple[float, float, float, float] | None:
         if ok:
             return float(r.origin.x), float(r.origin.y), float(r.size.width), float(r.size.height)
     except Exception:
-        pass
+        pass   # not a rectangle: None tells the caller to try another way
     return None
 
 
@@ -192,7 +192,7 @@ def caret_rect(el) -> tuple[float, float, float, float] | None:
             if r and r[3] > 0:
                 return r[0] + r[2], r[1], 1.0, r[3]
     except Exception:
-        pass
+        pass   # this app gives no bounds for a range: the caller falls back to the focused field
     return None
 
 

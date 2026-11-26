@@ -1,12 +1,15 @@
 """Microphone capture and audio cues."""
 
 import io
+import logging
 import threading
 import time
 import wave
 
 import numpy as np
 import sounddevice as sd
+
+log = logging.getLogger(__name__)
 
 SAMPLE_RATE = 16000
 
@@ -60,7 +63,7 @@ class Recorder:
                 self._stream.stop()   # drains the final callback blocks
                 self._stream.close()
             except Exception:
-                pass
+                log.debug("closing the microphone stream failed", exc_info=True)
             self._stream = None
         self.on_block = None
         self.level = 0.0
@@ -171,7 +174,7 @@ def play_cue(name: str, style: str = "tones"):
     try:
         sd.play(data, 44100, blocking=False)
     except Exception:
-        pass
+        log.debug("could not play the cue sound", exc_info=True)
 
 
 def list_input_devices():
@@ -190,5 +193,5 @@ def list_input_devices():
             seen.add(d["name"])
             out.append((i, d["name"]))
     except Exception:
-        pass
+        log.debug("listing the microphones failed", exc_info=True)
     return out

@@ -26,7 +26,7 @@ mean one clean-up request per phrase, and Parrot must not push its users' AI cos
 | 1 | OpenAI voices stop on 6 Jan 2027: accept the system-voice fallback and say so in the docs | done |
 | 2 | Prices for the new models, so the Usage page and the budget alert are right | done `d1a7b9f` |
 | 3 | Delete the old log files on the development Mac (they hold dictated text) | done |
-| 4 | The places that catch every exception and say nothing: log, or say why silence is right | open |
+| 4 | The places that catch every exception and say nothing: log, or say why silence is right | done |
 | 5 | Split `backend/core/controller.py` by job | open |
 | 6 | Move the `PARROT_DEBUG` self-test commands out of `app.py` | open |
 | 7 | A type checker on `backend/ai/` and `backend/core/` | open |
@@ -154,8 +154,8 @@ Dates from the providers' own deprecation pages, read on 26 Nov 2026. Re-read th
 - [x] Saving and listing history stay at a few milliseconds with 50,000 entries (tested)
 - [ ] `app.py` (830 lines) mixes the Qt application with the `PARROT_DEBUG` self-test commands: move those to
       `debug.py`
-- [ ] 48 places catch every exception and do nothing. Most guard optional OS calls; each should either log at
-      DEBUG or say in a comment why silence is right.
+- [x] No handler catches every exception and stays silent: each one logs at DEBUG with the traceback, or says
+      on the same line why silence is right (hot OS probes, audio threads). Enforced by a test.
 - [ ] No type checker runs. Add `mypy` (or `pyright`) on `backend/ai/` and `backend/core/` first, where the interfaces live.
 
 ## 8. Release

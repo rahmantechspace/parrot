@@ -151,7 +151,7 @@ class AnthropicProvider(Provider):
             from parrot.backend.ai.transport import http
             http.session().head("https://api.anthropic.com/", timeout=(4, 4))
         except Exception:
-            pass
+            pass   # a head start only: the real request reports a connection problem
 
     def reachable(self, timeout: float = 4.0) -> bool:
         try:

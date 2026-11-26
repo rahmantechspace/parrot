@@ -143,7 +143,7 @@ class WindowsPlatform(Platform):
                     name = f"{first} {last}"
                 return name
         except Exception:
-            pass
+            log.debug("could not read the user's display name", exc_info=True)
         return ""
 
     # ---- text
