@@ -9,9 +9,9 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QMessageBox, QVBoxLayout
 
 from parrot.backend import platform as _platform
 from parrot.backend.platform.base import PERMISSIONS
+from parrot.backend.storage.history import KEEP_CHOICES
 from parrot.frontend.pages.base import Page
 from parrot.frontend.widgets import Button, Pill, SettingRow, Toggle, label
-from parrot.history import KEEP_CHOICES
 
 PERM_TITLES = {"microphone": "Microphone", "accessibility": "Accessibility (type for you)",
                "screen": "Screen recording", "automation": "Automation (Excel, Mail…)"}

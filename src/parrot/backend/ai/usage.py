@@ -7,7 +7,6 @@ it's for awareness. With a monthly budget set in Settings, Parrot warns at 80% a
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import threading
@@ -16,6 +15,8 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+
+from parrot.backend.storage.files import read_json, write_json
 
 log = logging.getLogger(__name__)
 
@@ -126,7 +127,7 @@ class UsageTracker:
     # ------------------------------------------------------------------ storage
     def _load(self) -> dict:
         try:
-            d = json.loads(self.path.read_text(encoding="utf-8"))
+            d = read_json(self.path)
             if isinstance(d, dict) and isinstance(d.get("days"), dict):
                 return d
         except FileNotFoundError:
@@ -140,9 +141,7 @@ class UsageTracker:
             cutoff = (datetime.fromtimestamp(self.clock()) - timedelta(days=self.KEEP_DAYS)).strftime("%Y-%m-%d")
             for k in [k for k in self.data["days"] if k < cutoff]:
                 del self.data["days"][k]
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.data, indent=1), encoding="utf-8")
-            tmp.replace(self.path)
+            write_json(self.path, self.data, indent=1)
             self._dirty = False
 
     def flush(self) -> None:

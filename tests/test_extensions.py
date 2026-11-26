@@ -9,6 +9,7 @@ from parrot import config
 from parrot.backend.ai.models import catalog
 from parrot.backend.ai.providers.base import COMMAND, POLISH, STT, Provider, ProviderSpec
 from parrot.backend.ai.router import AIRouter, Route
+from parrot.backend.storage.json_store import Store
 
 
 class GatewayProvider(Provider):
@@ -48,7 +49,7 @@ def test_the_extension_builds_its_own_provider_and_gets_routed(gateway, tmp_path
     catalog.add_spec(gateway, GatewayProvider, featured=True)
     p = catalog.build(gateway, "k", None)
     assert isinstance(p, GatewayProvider) and p.base_url == "https://gw"
-    s = config.Store(tmp_path / "settings.json", config.DEFAULT_SETTINGS)
+    s = Store(tmp_path / "settings.json", config.DEFAULT_SETTINGS)
     s.set("providers", {"gateway": {"enabled": True}})
     r = AIRouter(s)
     assert r.configured() == ["gateway"]

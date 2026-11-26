@@ -22,6 +22,7 @@ from pathlib import Path
 from parrot import config
 from parrot.apps import KNOWN_APPS, key_for_process, label_for
 from parrot.backend.prompts.dictation import ROMANIZED_INSTRUCTION
+from parrot.backend.storage.json_store import Store
 
 _SAMPLE_SAID = ("hey for your information I do not know if the launch review can stay at three tomorrow "
                 "please check the final numbers by noon and let me know")
@@ -70,7 +71,7 @@ def _key(proc: str) -> str:
 
 class AppRules:
     def __init__(self, path: Path | None = None):
-        self.store = config.Store(Path(path) if path else config.Paths().rules, DEFAULT_RULES)
+        self.store = Store(Path(path) if path else config.Paths().rules, DEFAULT_RULES)
         if not isinstance(self.store.data.get("apps"), dict):
             self.store.data["apps"] = {}
         legacy = {k: v for k, v in self.store.data["apps"].items() if k.endswith(".exe")}

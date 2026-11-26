@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from parrot.backend.core import session
+from parrot.backend.storage.json_store import Store
 from parrot.backend.voice.stt import audio
 from parrot.backend.voice.tts import expressive as ex
 
@@ -111,7 +112,7 @@ def test_sounds_off_is_silent_and_old_setting_is_respected(ctrl, monkeypatch, tm
     from parrot import config
     old = tmp_path / "old.json"
     old.write_text(json.dumps({"sounds": False, "settings_version": 4}), encoding="utf-8")   # no sound_style key
-    s = config.Store(old, config.DEFAULT_SETTINGS)
+    s = Store(old, config.DEFAULT_SETTINGS)
     config.migrate(s)
     assert s.get("sound_style") == "off"
 

@@ -9,17 +9,15 @@ live in the OS keychain (see :mod:`parrot.secrets`).
 
 from __future__ import annotations
 
-import copy
-import json
 import logging
 import os
 import sys
-import threading
-import time
 from pathlib import Path
 from typing import Any
 
 from parrot import APP_NAME
+from parrot.backend.storage.history import History
+from parrot.backend.storage.json_store import Store
 
 log = logging.getLogger(__name__)
 
@@ -225,72 +223,6 @@ DEFAULT_MEMORY = {
 
 
 # --------------------------------------------------------------------------- store
-class Store:
-    """Thread-safe JSON-backed store with atomic writes."""
-
-    def __init__(self, path: Path, default):
-        self.path = Path(path)
-        self.default = default
-        self.lock = threading.RLock()
-        self.loaded_keys: set = set()          # keys that were really in the file (not filled from defaults)
-        self.data = self._load()
-
-    def _load(self):
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return copy.deepcopy(self.default)
-        except Exception:
-            # A corrupt file must never stop the app: keep a copy for diagnosis and start fresh.
-            log.exception("could not read %s; starting from defaults", self.path)
-            try:
-                self.path.replace(self.path.with_suffix(f".corrupt-{int(time.time())}.json"))
-            except OSError:
-                pass
-            return copy.deepcopy(self.default)
-        if isinstance(self.default, dict) and isinstance(data, dict):
-            self.loaded_keys = set(data)
-            merged = copy.deepcopy(self.default)
-            merged.update(data)
-            if "stats" in self.default:
-                stats = copy.deepcopy(self.default["stats"])
-                stats.update(data.get("stats") or {})
-                merged["stats"] = stats
-            return merged
-        return data
-
-    def save(self):
-        with self.lock:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.data, indent=2, ensure_ascii=False), encoding="utf-8")
-            # Windows briefly locks freshly written files (antivirus, search indexer): retry the swap.
-            for attempt in range(20):
-                try:
-                    os.replace(tmp, self.path)
-                    return
-                except PermissionError:
-                    if attempt == 19:
-                        raise
-                    time.sleep(0.025 * (attempt + 1))
-
-    def get(self, key, default=None):
-        with self.lock:
-            return self.data.get(key, default)
-
-    def set(self, key, value, save=True):
-        with self.lock:
-            self.data[key] = value
-            if save:
-                self.save()
-
-    def update(self, values: dict, save=True):
-        with self.lock:
-            self.data.update(values)
-            if save:
-                self.save()
-
-
 class Paths:
     """All data files, resolved once per app run."""
 
@@ -312,7 +244,6 @@ def load_all(paths: Paths | None = None):
     personas = Store(paths.personas, {"personas": DEFAULT_PERSONAS})
     memory = Store(paths.memory, DEFAULT_MEMORY)
     migrate(settings, personas)
-    from parrot.history import History
     history = History(paths.history_db, legacy_json=paths.history, keep_days=settings.get("history_keep_days", 90))
     return settings, personas, memory, history
 

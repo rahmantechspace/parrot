@@ -11,6 +11,7 @@ from parrot import config
 from parrot.apps import AppContext
 from parrot.backend.core import assistant, dictation, dictionary, session
 from parrot.backend.platform.base import InsertResult
+from parrot.backend.storage.json_store import Store
 
 
 @pytest.fixture
@@ -689,7 +690,7 @@ def test_newer_browsers_are_known_as_browsers():
 def test_daily_usage_note_is_shown_once_a_day_and_only_after_real_use(tmp_path):
     from parrot.backend.ai.usage import UsageTracker
     now = {"t": time.time()}
-    s = config.Store(tmp_path / "s.json", config.DEFAULT_SETTINGS)
+    s = Store(tmp_path / "s.json", config.DEFAULT_SETTINGS)
     u = UsageTracker(s, tmp_path / "usage.json", clock=lambda: now["t"])
     assert u.daily_summary() is None and not u.should_show_daily_summary()      # nothing used yesterday
     u.record_dictation(120)

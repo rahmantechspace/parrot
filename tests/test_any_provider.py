@@ -17,6 +17,7 @@ from parrot.backend.ai.transport.errors import (
     RateLimitError,
     RetryableError,
 )
+from parrot.backend.storage.json_store import Store
 
 
 @pytest.fixture(autouse=True)
@@ -103,7 +104,7 @@ def test_an_error_that_is_not_about_a_setting_is_raised_unchanged():
 # ----------------------------------------------------------------------------- a provider Parrot has never seen
 @pytest.fixture
 def custom(tmp_path):
-    s = config.Store(tmp_path / "settings.json", config.DEFAULT_SETTINGS)
+    s = Store(tmp_path / "settings.json", config.DEFAULT_SETTINGS)
     s.set("providers", {"custom": {"enabled": True, "base_url": "http://my-server.example/v1"}})
     model_cache.save("custom", [ModelInfo("acme-large", "", frozenset({"polish", "command"})),
                                 ModelInfo("acme-mini", "", frozenset({"polish", "command"})),

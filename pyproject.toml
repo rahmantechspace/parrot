@@ -66,7 +66,7 @@ markers = [
 
 [tool.mypy]
 # Where the interfaces live: the AI layer, the pure logic, the log and the history. Run with `mypy`.
-files = ["src/parrot/backend/ai", "src/parrot/backend/core", "src/parrot/logs.py", "src/parrot/history.py"]
+files = ["src/parrot/backend/ai", "src/parrot/backend/core", "src/parrot/logs.py", "src/parrot/backend/storage"]
 python_version = "3.11"
 ignore_missing_imports = true
 

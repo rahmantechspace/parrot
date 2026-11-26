@@ -6,7 +6,6 @@ pickers always offer the account's real models, not just a few built-in suggesti
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import threading
@@ -15,6 +14,7 @@ from pathlib import Path
 
 from parrot.backend.ai.models.catalog import SPECS
 from parrot.backend.ai.providers.base import ModelInfo
+from parrot.backend.storage.files import read_json, write_json
 
 log = logging.getLogger(__name__)
 MAX_AGE_S = 24 * 3600
@@ -47,7 +47,7 @@ def _read() -> dict:
     if _memo[0] == f and _memo[1] == stamp:
         return _memo[2]
     try:
-        d = json.loads(f.read_text(encoding="utf-8"))
+        d = read_json(f)
         d = d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         d = {}
@@ -98,9 +98,7 @@ def _write(d: dict) -> None:
     global _memo
     f = _file()
     try:
-        tmp = f.with_suffix(".tmp")
-        tmp.write_text(json.dumps(d), encoding="utf-8")
-        tmp.replace(f)
+        write_json(f, d)
         _memo = (f, _stamp(f), d)
     except OSError as e:
         log.warning("could not save the model list: %s", e)

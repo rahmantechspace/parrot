@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from parrot.history import DAY_S, History
+from parrot.backend.storage.history import DAY_S, History
 
 
 @pytest.fixture
@@ -123,3 +123,42 @@ def test_dictating_saves_to_history_and_the_pages_read_it(ctrl):
     entry = ctrl.history.latest()
     assert entry["text"] == "Hello." and entry["via"] == "openai:m" and entry["seconds"] == 1.2
     assert ctrl.last_dictation()["id"] == entry["id"] and ctrl.history.apps() == ["Mail"]
+
+
+def test_the_database_runs_each_step_once_and_in_order(tmp_path):
+    from parrot.backend.storage import database
+    steps = ["CREATE TABLE a (x INTEGER);"]
+    db = database.connect(tmp_path / "d.db", steps)
+    db.execute("INSERT INTO a VALUES (1)")
+    db.close()
+    steps.append("ALTER TABLE a ADD COLUMN y TEXT DEFAULT 'new';")
+    db = database.connect(tmp_path / "d.db", steps)                 # only the new step runs; the row survives
+    assert tuple(db.execute("SELECT x, y FROM a").fetchone()) == (1, "new")
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+    db.close()
+    database.connect(tmp_path / "d.db", steps).close()              # nothing left to run: no error
+
+
+def test_a_history_database_from_before_numbered_steps_still_opens(tmp_path):
+    import sqlite3
+    old = sqlite3.connect(tmp_path / "history.db")                  # as written by the first database version
+    old.executescript("CREATE TABLE entries (id TEXT PRIMARY KEY, ts REAL NOT NULL, mode TEXT NOT NULL DEFAULT '', "
+                      "app TEXT NOT NULL DEFAULT '', raw TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', "
+                      "more TEXT NOT NULL DEFAULT '{}'); INSERT INTO entries (id, ts, text) VALUES ('a', 1e12, 'kept');")
+    old.commit()
+    old.close()
+    h = History(tmp_path / "history.db", keep_days=0)
+    assert [e["text"] for e in h.recent()] == ["kept"]
+
+
+def test_a_json_file_is_replaced_whole_and_can_be_private(tmp_path):
+    import os
+    import sys
+
+    from parrot.backend.storage.files import read_json, write_json
+    f = tmp_path / "sub" / "keys.json"
+    write_json(f, {"a": "ключ"}, private=True)
+    write_json(f, {"a": "ключ", "b": 2}, private=True)
+    assert read_json(f) == {"a": "ключ", "b": 2} and not f.with_suffix(".tmp").exists()
+    if sys.platform != "win32":
+        assert oct(os.stat(f).st_mode)[-3:] == "600"

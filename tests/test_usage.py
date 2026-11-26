@@ -2,11 +2,12 @@
 from parrot import config
 from parrot.backend.ai import usage as U
 from parrot.backend.ai.providers.base import Usage
+from parrot.backend.storage.json_store import Store
 from parrot.frontend.pages.usage import tokens
 
 
 def tracker(tmp_path):
-    s = config.Store(tmp_path / "settings.json", config.DEFAULT_SETTINGS)
+    s = Store(tmp_path / "settings.json", config.DEFAULT_SETTINGS)
     return U.UsageTracker(s, tmp_path / "usage.json")
 
 

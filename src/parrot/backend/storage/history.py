@@ -22,6 +22,9 @@ import time
 import uuid
 from pathlib import Path
 
+from parrot.backend.storage import database
+from parrot.backend.storage.files import read_json
+
 log = logging.getLogger(__name__)
 
 DAY_S = 24 * 3600
@@ -30,19 +33,22 @@ KEEP_CHOICES = {7: "1 week", 30: "1 month", 90: "3 months", 365: "1 year", 0: "F
 DEFAULT_KEEP_DAYS = 90
 _COLUMNS = ("id", "ts", "mode", "app", "raw", "text")      # searched or sorted on; everything else is in `more`
 
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS entries (
-    id   TEXT PRIMARY KEY,
-    ts   REAL NOT NULL,
-    mode TEXT NOT NULL DEFAULT '',
-    app  TEXT NOT NULL DEFAULT '',
-    raw  TEXT NOT NULL DEFAULT '',
-    text TEXT NOT NULL DEFAULT '',
-    more TEXT NOT NULL DEFAULT '{}'
-);
-CREATE INDEX IF NOT EXISTS entries_by_time ON entries (ts DESC);
-CREATE INDEX IF NOT EXISTS entries_by_mode ON entries (mode, ts DESC);
-"""
+# Numbered steps; see storage/database.py. Append a step to change the table, never edit one.
+MIGRATIONS = [
+    """
+    CREATE TABLE IF NOT EXISTS entries (
+        id   TEXT PRIMARY KEY,
+        ts   REAL NOT NULL,
+        mode TEXT NOT NULL DEFAULT '',
+        app  TEXT NOT NULL DEFAULT '',
+        raw  TEXT NOT NULL DEFAULT '',
+        text TEXT NOT NULL DEFAULT '',
+        more TEXT NOT NULL DEFAULT '{}'
+    );
+    CREATE INDEX IF NOT EXISTS entries_by_time ON entries (ts DESC);
+    CREATE INDEX IF NOT EXISTS entries_by_mode ON entries (mode, ts DESC);
+    """,
+]
 
 
 class History:
@@ -53,12 +59,7 @@ class History:
         self.keep_days = int(keep_days or 0)
         self._lock = threading.RLock()
         self._pruned_at = 0.0
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
-        self._db.row_factory = sqlite3.Row
-        self._db.execute("PRAGMA journal_mode=WAL")          # readers never wait for the writer
-        self._db.execute("PRAGMA synchronous=NORMAL")
-        self._db.executescript(_SCHEMA)
+        self._db = database.connect(self.path, MIGRATIONS)
         if legacy_json is not None:
             self._import_json(Path(legacy_json))
         self.prune()
@@ -156,7 +157,7 @@ class History:
         if not legacy.exists():
             return
         try:
-            items = (json.loads(legacy.read_text(encoding="utf-8")) or {}).get("items") or []
+            items = (read_json(legacy) or {}).get("items") or []
             rows = [self._row({"id": uuid.uuid4().hex[:10], **it}) for it in items if isinstance(it, dict)]
             with self._lock:
                 self._db.execute("BEGIN")

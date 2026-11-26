@@ -15,7 +15,6 @@ it. If a signed build's keychain still refuses a key, the key file is the fallba
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import subprocess
@@ -23,6 +22,8 @@ import sys
 import threading
 from functools import lru_cache
 from pathlib import Path
+
+from parrot.backend.storage.files import read_json, write_json
 
 log = logging.getLogger(__name__)
 
@@ -90,7 +91,7 @@ def _file() -> Path:
 
 def _file_keys() -> dict:
     try:
-        d = json.loads(_file().read_text(encoding="utf-8"))
+        d = read_json(_file())
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -99,7 +100,6 @@ def _file_keys() -> dict:
 def _file_set(provider_id: str, key: str) -> bool:
     try:
         f = _file()
-        f.parent.mkdir(parents=True, exist_ok=True)
         keys = _file_keys()
         if key:
             keys[provider_id] = key
@@ -108,15 +108,7 @@ def _file_set(provider_id: str, key: str) -> bool:
         if not keys:
             f.unlink(missing_ok=True)
             return True
-        tmp = f.with_suffix(".tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(keys, fh, indent=1)
-        os.replace(tmp, f)
-        try:
-            os.chmod(f, 0o600)
-        except OSError:
-            pass
+        write_json(f, keys, indent=1, private=True)
         return True
     except OSError as e:
         log.warning("could not save the key for %s: %s", provider_id, e)

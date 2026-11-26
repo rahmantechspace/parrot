@@ -3,6 +3,7 @@ import pytest
 
 from parrot import config
 from parrot.backend.ai.router import AIRouter
+from parrot.backend.storage.json_store import Store
 
 
 @pytest.fixture
@@ -13,7 +14,7 @@ def settings(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-openai-000000000000")
     monkeypatch.setenv("GROQ_API_KEY", "gsk_test_groq_000000000000")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-000000000000")
-    s = config.Store(tmp_path / "settings.json", config.DEFAULT_SETTINGS)
+    s = Store(tmp_path / "settings.json", config.DEFAULT_SETTINGS)
     s.set("providers", {"openai": {"enabled": True}, "groq": {"enabled": True}, "anthropic": {"enabled": True}})
     return s
 
