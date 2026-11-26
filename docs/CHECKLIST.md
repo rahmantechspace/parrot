@@ -90,7 +90,7 @@ Still open from this check:
 
 ## 1. Before every commit
 
-- [ ] `.venv/bin/python -m pytest` passes (918 tests, about 25 s, no network, nothing typed or spoken for real)
+- [ ] `.venv/bin/python -m pytest` passes (921 tests, about 25 s, no network, nothing typed or spoken for real)
 - [ ] `.venv/bin/ruff check` reports nothing (whole tree: `src`, `tests`, `scripts`)
 - [ ] `.venv/bin/mypy` reports nothing
 - [ ] A behaviour change was also seen live in `dev/Parrot Dev.app` (see `STATUS.md`, "Live testing")

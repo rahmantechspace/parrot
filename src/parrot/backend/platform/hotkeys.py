@@ -46,7 +46,29 @@ def parse_combo(combo: str, allow_bare: bool = False) -> tuple[frozenset, str]:
     return frozenset(mods), key
 
 
-def check_user_shortcut(combo: str, platform: str = sys.platform) -> None:
+_MAC_INPUT_SOURCE_KEYS = {(frozenset({"ctrl"}), "space"): ("60", "Select the previous input source"),
+                          (frozenset({"ctrl", "alt"}), "space"): ("61", "Select next source in Input menu")}
+
+
+def mac_input_source_shortcut(mods, key: str) -> str | None:
+    """macOS keeps two shortcuts for switching keyboard languages (Ctrl+Space, Ctrl+Option+Space). While one
+    is switched on, macOS takes the keys before Parrot sees them. -> its name in System Settings when this
+    combination is one of them and switched on (or its state cannot be read), else None."""
+    entry = _MAC_INPUT_SOURCE_KEYS.get((frozenset(mods), key))
+    if entry is None:
+        return None
+    number, name = entry
+    try:
+        from Foundation import NSUserDefaults
+        keys = NSUserDefaults.alloc().initWithSuiteName_("com.apple.symbolichotkeys").dictionaryForKey_(
+            "AppleSymbolicHotKeys") or {}
+        state = keys.get(number)
+        return name if state is None or bool(state.get("enabled", True)) else None
+    except Exception:
+        return name                                   # unknown: the safe answer is "macOS uses it"
+
+
+def check_user_shortcut(combo: str, platform: str = sys.platform, mac_taken=mac_input_source_shortcut) -> None:
     """Rules for shortcuts a user may pick. Raises HotkeyError with a friendly reason."""
     mods, key = parse_combo(combo)
     if platform == "win32":
@@ -60,8 +82,11 @@ def check_user_shortcut(combo: str, platform: str = sys.platform) -> None:
             raise HotkeyError("There's no Windows key on a Mac. Try Option + Space.")
         if mods == {"cmd"} and key in {"space", "tab", "q", "w", "h", "m", "c", "v", "x", "z", "a"}:
             raise HotkeyError("macOS uses that shortcut already. Try Option + Space.")
-        if mods == {"ctrl"} and key == "space":
-            raise HotkeyError("Ctrl + Space switches keyboard languages on macOS. Try Option + Space.")
+        taken = mac_taken(mods, key)
+        if taken:
+            raise HotkeyError(f"macOS uses {format_combo(combo, 'darwin')} to switch keyboard languages. To free it, "
+                              f"open System Settings, Keyboard, Keyboard Shortcuts, Input Sources and untick "
+                              f"\"{taken}\". Or try Option + Space.")
 
 
 _MAC_SYMBOLS = {"ctrl": "⌃", "alt": "⌥", "shift": "⇧", "cmd": "⌘"}
