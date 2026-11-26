@@ -368,6 +368,16 @@ class AIRouter:
             f"{primary} took too long to answer.", provider=primary.provider, model=primary.model)
         raise _StallFailed(err, set(futures.values()))
 
+    def _tell_fallback(self, job: str, wanted: Route, error: BaseException | None) -> None:
+        """Another provider did the job because the chosen one failed: let the app say so."""
+        used = Route.parse(self.last_route.get(job, ""))
+        if error is None or used is None or used.provider == wanted.provider or not self.on_fallback:
+            return
+        try:
+            self.on_fallback(job, wanted, error, used)
+        except Exception:
+            log.debug("fallback notice failed", exc_info=True)
+
     def run(self, job: str, fn: Callable[[Provider, str], ChatResult]) -> ChatResult:
         routes = self._ordered(job)
         if not routes:
@@ -377,15 +387,23 @@ class AIRouter:
         first_error: BaseException | None = None
         tried: set = set()
         stall_s = STALL_S.get(job)
-        if stall_s and len(routes) > 1 and self._stall_backup(routes) is not None:
+        left = list(routes)
+        # Jobs someone is waiting on: no route is waited for in silence, the first or a later one. Each round
+        # asks the next route and, when it says nothing, its backup too; a route that already failed once
+        # means trouble, so the next one gets half the patience.
+        while stall_s and len(left) > 1 and self._stall_backup(left) is not None:
             try:
-                return self._run_with_stall_guard(job, routes, fn, stall_s)
+                res = self._run_with_stall_guard(job, left, fn, stall_s if first_error is None else stall_s / 2)
+                self._tell_fallback(job, routes[0], first_error)
+                return res
             except _StallFailed as sf:
                 if isinstance(sf.error, NetworkError):
                     raise sf.error from None
-                last = first_error = sf.error
-                tried = sf.asked                           # the rest of the chain is walked as usual
-        for i, r in enumerate(routes):
+                last = sf.error
+                first_error = first_error or sf.error
+                tried |= sf.asked
+                left = [r for r in left if r not in tried]
+        for i, r in enumerate(routes):                     # what is left of the chain, one route at a time
             if r in tried:
                 continue
             if i and self._benched(r) and any(not self._benched(x) for x in routes[i + 1:]):
@@ -393,11 +411,7 @@ class AIRouter:
             try:
                 res = self._attempt(job, r, fn)
                 self.last_route[job] = str(r)
-                if first_error is not None and r.provider != routes[0].provider and self.on_fallback:
-                    try:
-                        self.on_fallback(job, routes[0], first_error, r)
-                    except Exception:
-                        log.debug("fallback notice failed", exc_info=True)
+                self._tell_fallback(job, routes[0], first_error)
                 return res
             except NetworkError as e:
                 last = e

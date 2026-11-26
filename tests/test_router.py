@@ -253,6 +253,39 @@ def test_the_user_is_told_when_another_provider_steps_in(settings, monkeypatch):
     assert told == [("command", "gemini", "openai")]
 
 
+def test_a_route_that_hangs_after_the_first_one_failed_is_not_waited_for(settings, monkeypatch):
+    """Seen live: the first Gemini model said "busy" after 4 s, the second kept silent for 25 s before saying
+    the same. The second must be overtaken like a first route would be."""
+    import time
+    import types
+
+    from parrot.backend.ai import router as R
+    from parrot.backend.ai.transport.errors import RetryableError
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaTestKey0000000000000000000000000000")
+    settings.set("providers", {"gemini": {"enabled": True}})
+    settings.set("default_provider", "gemini")
+    r = AIRouter(settings)
+    monkeypatch.setitem(R.STALL_S, "command", 0.4)
+    chain = r.chain("command")
+    assert len(chain) >= 3
+    asked = []
+
+    def attempt(job, route, fn, retries=1):
+        asked.append(route)
+        if route == chain[0]:
+            raise RetryableError("Google Gemini is busy (503).", status=503, provider="gemini", model=route.model)
+        if route == chain[1]:
+            time.sleep(2.0)
+            raise RetryableError("Google Gemini is busy (503).", status=503, provider="gemini", model=route.model)
+        return types.SimpleNamespace(text="ok", usage=None)
+
+    monkeypatch.setattr(r, "_attempt", attempt)
+    t0 = time.perf_counter()
+    assert r.run("command", lambda p, m: None).text == "ok"
+    assert time.perf_counter() - t0 < 1.0                     # half the usual patience (0.2 s), not the 2 s hang
+    assert asked == chain[:3] and r.last_route["command"] == str(chain[2])
+
+
 def test_gemini_thinking_switch_matches_the_model_family():
     from parrot.backend.ai.providers.gemini import GeminiProvider
     cfg = GeminiProvider._gen_config
