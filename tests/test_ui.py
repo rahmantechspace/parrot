@@ -429,6 +429,30 @@ def test_the_parrot_is_drawn_bending_down_for_every_seed_and_for_the_bug(qapp, c
         bird.hide()
 
 
+def test_the_card_hangs_under_the_notch_while_the_parrot_is_at_its_nest(qapp, ctrl):
+    """Seen live with a second display arranged above the laptop: the parrot at its notch nest sits at the very
+    top of the screen, its centre fell on the display above, and the answer card opened there."""
+    import types
+
+    from PySide6.QtCore import QPoint
+
+    from parrot.app import ParrotApp
+    from parrot.frontend.parrot.desktop import DesktopParrot
+    bird = DesktopParrot(_App(ctrl))
+    bird.set_nest(lambda side: (QPoint(700, 32) if side == 0 else QPoint(700 + 110 * side, 28), 38.0))
+    bird.show()
+    notch = types.SimpleNamespace(isVisible=lambda: True, anchor=lambda: (QPoint(700, 46), "below"))
+    app = types.SimpleNamespace(parrot=bird, notch=notch)
+    bird.life.in_nest = False
+    bird.place_at(bird.life.nest_spot())                      # just out of the nest, still small
+    assert bird.at_notch() and ParrotApp._anchor(app) == (QPoint(700, 46), "below")
+    bird.place_at(QPoint(300, 500))                           # out on the screen, full size: the card follows it
+    assert not bird.at_notch() and ParrotApp._anchor(app) == bird.anchor()
+    app.notch = None                                          # no notch (another Mac, Windows): always the parrot
+    bird.place_at(bird.life.nest_spot())
+    assert ParrotApp._anchor(app) == bird.anchor()
+
+
 def test_no_foraging_while_you_work(qapp, ctrl, monkeypatch):
     from parrot.frontend.parrot.desktop import DesktopParrot
     monkeypatch.setattr(ctrl.platform, "idle_seconds", lambda: 3.0, raising=False)

@@ -305,6 +305,11 @@ class DesktopParrot(FloatingWindow):
         r = self.screen_rect(c)
         return c, ("left" if c.x() > r.center().x() else "right")
 
+    def at_notch(self) -> bool:
+        """In the notch nest, or so close to it that it is still drawn small. Its window then sits at the very
+        top edge of the screen, which another display arranged above would claim as its own."""
+        return self.life.nest_mode and (self.life.in_nest or self.life.scale() < 0.95)
+
     @property
     def active(self) -> bool:
         return not self.user_hidden

@@ -218,10 +218,12 @@ class ParrotApp(QObject):
             self.notch.set_occupied(home)
 
     def _anchor(self) -> tuple[QPoint, str]:
-        if self.parrot is not None and self.parrot.active and self.parrot.isVisible():
+        notch = self.notch is not None and self.notch.isVisible()
+        if self.parrot is not None and self.parrot.active and self.parrot.isVisible() \
+                and not (notch and self.parrot.at_notch()):
             return self.parrot.anchor()
-        if self.notch is not None and self.notch.isVisible():
-            return self.notch.anchor()
+        if notch:                                   # also while the parrot is at its nest in the notch: the bubble
+            return self.notch.anchor()              # and the card belong under the notch, on that screen
         scr = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
         r = scr.availableGeometry()
         return QPoint(r.center().x(), r.bottom() - 30), "above"
