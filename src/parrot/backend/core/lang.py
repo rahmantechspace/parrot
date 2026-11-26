@@ -119,7 +119,7 @@ def script_of(text: str) -> str | None:
     latin = counts.get("Latin", 0)
     others = {k: v * _WEIGHT.get(k, 1.0) for k, v in counts.items() if k != "Latin"}
     if others:
-        best = max(others, key=others.get)
+        best = max(others, key=lambda code: others[code])
         if others[best] >= 0.25 * latin:
             return best
     return "Latin" if latin else None
@@ -223,7 +223,7 @@ def _detect_romanized(words: list, en_score: float) -> str | None:
     """'meeting kal 3 baje hai, nahi nahi, 4 baje' -> "hi" (romanized): >= 2 such words, not fewer than English."""
     scores = {c: sum(w in ws for w in words) for c, ws in _ROMANIZED.items()}
     scores["te"] += sum(1 for w in words if w not in _ROMANIZED["te"] and len(w) >= 6 and _TE_ENDINGS.search(w))
-    best = max(scores, key=scores.get)
+    best = max(scores, key=lambda code: scores[code])
     if scores[best] >= 2 and scores[best] >= en_score and list(scores.values()).count(scores[best]) == 1:
         return best
     return None
@@ -248,7 +248,7 @@ def _detect_latin(text: str) -> str | None:
                 scores[code] += 1
     for code, rx in _LATIN_HINTS.items():
         scores[code] += 1.5 * len(rx.findall(text))
-    best = max(scores, key=scores.get)
+    best = max(scores, key=lambda code: scores[code])
     top = scores[best]
     if top <= 0:
         return None

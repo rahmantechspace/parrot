@@ -31,6 +31,11 @@ def _get(body: dict, path: str) -> tuple[dict | None, str]:
     return (node if isinstance(node, dict) else None), parts[-1]
 
 
+def _has(body: dict, path: str) -> bool:
+    holder, key = _get(body, path)
+    return holder is not None and key in holder
+
+
 def without(body: dict, knobs, swap: dict | None = None) -> dict:
     """A copy of `body` with these optional knobs removed (a swapped knob moves its value to its other name)."""
     import copy
@@ -70,7 +75,7 @@ def send(call: Callable[[dict], Any], body: dict, knobs: list[str], provider: st
     except AIError as e:
         if getattr(e, "status", None) != 400 or isinstance(e, ModelError):
             raise
-        left = [k for k in knobs if k not in known and _get(first, k)[0] is not None and _get(first, k)[1] in _get(first, k)[0]]
+        left = [k for k in knobs if k not in known and _has(first, k)]
         if not left:
             raise
         drop = _named(str(e) + " " + getattr(e, "body", ""), left) or left

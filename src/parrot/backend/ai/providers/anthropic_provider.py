@@ -12,6 +12,7 @@ import base64
 import logging
 import re
 import threading
+from typing import Any
 
 from parrot.backend.ai.providers.base import COMMAND, POLISH, VISION, ChatResult, ModelInfo, Provider, Usage
 from parrot.backend.ai.transport.errors import (
@@ -51,7 +52,7 @@ class AnthropicProvider(Provider):
 
     def _map_error(self, e: Exception, model: str) -> AIError:
         import anthropic
-        kw = {"provider": self.id, "model": model}
+        kw: dict[str, Any] = {"provider": self.id, "model": model}
         status = getattr(e, "status_code", None)
         msg = str(getattr(e, "message", "") or e)
         low = msg.lower()

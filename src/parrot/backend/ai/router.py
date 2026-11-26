@@ -84,7 +84,7 @@ class NoProviderError(AIError):
 class _StallFailed(Exception):
     """The stall-guarded routes all failed: `error` is the first route's, `asked` the routes that were tried."""
 
-    def __init__(self, error: Exception, asked: set):
+    def __init__(self, error: BaseException, asked: set):
         super().__init__(str(error))
         self.error, self.asked = error, asked
 
@@ -335,7 +335,7 @@ class AIRouter:
         primary, backup = routes[0], self._stall_backup(routes)
         futures = {_pool.submit(logs.carry(self._attempt), job, primary, fn): primary}
         pending = set(futures)
-        errors: dict[Route, Exception] = {}
+        errors: dict[Route, BaseException] = {}
         deadline = time.time() + 120
         hedged = False
         while pending and time.time() < deadline:
@@ -364,17 +364,17 @@ class AIRouter:
                 pending.add(f2)
             elif not pending and backup and not hedged and primary in errors and not self._benched(backup):
                 break                                                 # the primary failed fast: the chain goes on
-        err = errors.get(primary) or errors.get(backup) or RetryableError(f"{primary} took too long to answer.",
-                                                                         provider=primary.provider, model=primary.model)
+        err = errors.get(primary) or (errors.get(backup) if backup else None) or RetryableError(
+            f"{primary} took too long to answer.", provider=primary.provider, model=primary.model)
         raise _StallFailed(err, set(futures.values()))
 
     def run(self, job: str, fn: Callable[[Provider, str], ChatResult]) -> ChatResult:
         routes = self._ordered(job)
         if not routes:
             raise NoProviderError(_setup_message(job))
-        last: Exception | None = None
+        last: BaseException | None = None
         network_failures = 0
-        first_error: Exception | None = None
+        first_error: BaseException | None = None
         tried: set = set()
         stall_s = STALL_S.get(job)
         if stall_s and len(routes) > 1 and self._stall_backup(routes) is not None:
@@ -470,7 +470,7 @@ class AIRouter:
         futures = {_pool.submit(logs.carry(self._attempt), job, r,
                                 lambda p, m: p.chat(m, system, msgs, max_tokens, timeout, job), 0): r for r in racers}
         pending = set(futures)
-        last: Exception | None = None
+        last: BaseException | None = None
         end = time.time() + timeout + 5
         while pending and time.time() < end:
             done, pending = wait(pending, timeout=max(0.05, end - time.time()), return_when=FIRST_COMPLETED)

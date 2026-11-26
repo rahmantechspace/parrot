@@ -68,7 +68,7 @@ def raise_for(r: requests.Response, provider: str, model: str = "") -> None:
     body = r.text or ""
     detail = _message_from_body(body)
     low = detail.lower()
-    kw = {"status": r.status_code, "provider": provider, "model": model, "body": body}
+    kw: dict[str, Any] = {"status": r.status_code, "provider": provider, "model": model, "body": body}
     name = provider_display(provider)
     if r.status_code in (401, 403):
         if "model" in low and ("access" in low or "permission" in low or "not allowed" in low):
@@ -86,9 +86,10 @@ def raise_for(r: requests.Response, provider: str, model: str = "") -> None:
     if r.status_code == 429:
         # A rate limit: this model is busy or over its limit for now, the account is fine. Rest it for as long
         # as the provider says (a header, or "retry in 34s" in the answer); daily limits rest for an hour.
-        retry = None
+        retry: float | None = None
         try:
-            retry = float((getattr(r, "headers", None) or {}).get("retry-after"))
+            stated = (getattr(r, "headers", None) or {}).get("retry-after")
+            retry = float(stated) if stated is not None else None
         except (TypeError, ValueError):
             pass
         if retry is None:

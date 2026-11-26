@@ -15,6 +15,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 log = logging.getLogger(__name__)
 
@@ -203,7 +204,7 @@ class UsageTracker:
 
     # ------------------------------------------------------------------ reporting
     def _sum(self, days: list[str]) -> dict:
-        tot = {"requests": 0, "errors": 0, "cost": 0.0, "in": 0, "out": 0, "audio_s": 0.0, "dictations": 0,
+        tot: dict[str, Any] = {"requests": 0, "errors": 0, "cost": 0.0, "in": 0, "out": 0, "audio_s": 0.0, "dictations": 0,
                "words": 0, "routes": {}, "providers": {}}
         with self._lock:
             for k in days:

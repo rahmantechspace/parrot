@@ -46,6 +46,7 @@ pip install -e ".[dev]"
 python -m parrot                                         # run from source
 pytest                                                   # tests
 ruff check                                               # lint
+mypy                                                     # types
 python scripts/build.py                                  # build the app for this OS (see packaging/)
 ```
 

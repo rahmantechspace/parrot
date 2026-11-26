@@ -29,7 +29,7 @@ mean one clean-up request per phrase, and Parrot must not push its users' AI cos
 | 4 | The places that catch every exception and say nothing: log, or say why silence is right | done |
 | 5 | Split `backend/core/controller.py` by job | done `049fb71`, `a3b613d` |
 | 6 | Move the `PARROT_DEBUG` self-test commands out of `app.py` | done |
-| 7 | A type checker on `backend/ai/` and `backend/core/` | open |
+| 7 | A type checker on `backend/ai/` and `backend/core/` | done (controller files left out, see section 7) |
 | 8 | Record the macOS build and start check after the restructure | open |
 | 9 | Streamed answers seen live on one real question | waits for Rahman |
 | 10 | Installer tried on a real Windows PC | waits for Rahman |
@@ -41,6 +41,7 @@ mean one clean-up request per phrase, and Parrot must not push its users' AI cos
 
 - [ ] `.venv/bin/python -m pytest` passes (908 tests, about 25 s, no network, nothing typed or spoken for real)
 - [ ] `.venv/bin/ruff check` reports nothing (whole tree: `src`, `tests`, `scripts`)
+- [ ] `.venv/bin/mypy` reports nothing
 - [ ] A behaviour change was also seen live in `dev/Parrot Dev.app` (see `STATUS.md`, "Live testing")
 - [ ] `STATUS.md` and `CHANGELOG.md` say what changed; a new rule of the project goes into `DECISIONS.md`
 - [ ] No employer, client or private path anywhere in the tree
@@ -158,7 +159,10 @@ Dates from the providers' own deprecation pages, read on 26 Nov 2026. Re-read th
       application alone
 - [x] No handler catches every exception and stays silent: each one logs at DEBUG with the traceback, or says
       on the same line why silence is right (hot OS probes, audio threads). Enforced by a test.
-- [ ] No type checker runs. Add `mypy` (or `pyright`) on `backend/ai/` and `backend/core/` first, where the interfaces live.
+- [x] `mypy` runs clean on `backend/ai/`, the pure logic in `backend/core/`, `logs.py` and `history.py`
+      (configured in `pyproject.toml`, run in CI)
+- [ ] The five controller files are left out of the type check: the parts share the controller's state, which
+      the checker cannot see. Declare that state in one typed place, then remove the override in `pyproject.toml`.
 
 ## 8. Release
 

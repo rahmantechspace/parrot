@@ -107,5 +107,6 @@ def setup(log_file) -> None:
         to_terminal.setFormatter(line)
         logger.addHandler(to_terminal)
     sys.excepthook = lambda *exc: logger.critical("uncaught exception", exc_info=exc)
-    threading.excepthook = lambda a: logger.critical("uncaught exception in %s", a.thread and a.thread.name,
-                                                     exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
+    threading.excepthook = lambda a: logger.critical(
+        "uncaught exception in %s", a.thread and a.thread.name,
+        exc_info=(a.exc_type, a.exc_value, a.exc_traceback))  # type: ignore[arg-type]  # the value is never None here
