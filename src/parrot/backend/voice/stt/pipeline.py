@@ -42,7 +42,8 @@ class VadConfig:
     min_speech_frames: int = 8        # ignore blips shorter than 240 ms
     preroll_frames: int = 10          # keep 300 ms before onset (soft consonants)
     tail_frames: int = 5              # keep 150 ms after the phrase
-    soft_max_s: float = 6.0           # after this, cut at the next dip in energy
+    soft_max_s: float = 6.0           # after this, cut at the next gap between words
+    soft_cut_frames: int = 3          # ... a gap of 90 ms: a single quiet frame is a consonant inside a word
     hard_max_s: float = 10.0          # never send a phrase longer than this
 
 
@@ -119,7 +120,7 @@ class Segmenter:
             if self._speech >= c.min_speech_frames:
                 self._emit(self._buf[: len(self._buf) - self._silence + c.tail_frames])
             self._reset()
-        elif (dur >= c.soft_max_s and not voiced) or dur >= c.hard_max_s:
+        elif (dur >= c.soft_max_s and self._silence >= c.soft_cut_frames) or dur >= c.hard_max_s:
             # long run-on speech: cut here and keep listening seamlessly
             self._emit(self._buf)
             self._buf, self._speech, self._silence = [], 0, 0

@@ -58,3 +58,13 @@ def test_adapts_to_background_noise():
     assert run(noisy) == []
     audio = np.concatenate([noisy, tone(1.0, amp=0.25) + silence(1.0, noise=0.01), noisy])
     assert len(run(audio)) == 1
+
+
+def test_a_long_phrase_is_cut_between_words_not_inside_one():
+    """Seen live: after six seconds of unbroken speech the cut fell on a 30 ms dip inside the last word, and that
+    word arrived as a 0.6 s fragment that was misheard."""
+    inside_a_word = np.concatenate([silence(0.3), tone(6.1), silence(0.03), tone(0.6), silence(0.6)])
+    assert len(run(inside_a_word)) == 1                       # a consonant's closure is not a place to cut
+    between_words = np.concatenate([silence(0.3), tone(6.1), silence(0.15), tone(2.0), silence(0.6)])
+    segs = run(between_words)
+    assert len(segs) == 2 and sum(s.size for _, s in segs) / SR >= 8.2      # cut at the gap, nothing dropped
