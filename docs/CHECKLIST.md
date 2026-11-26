@@ -78,7 +78,11 @@ Faults found and fixed:
 Still open from this check:
 
 - [ ] Seen with test stand-ins only: typing into real apps, the card and the parrot on screen, the microphone.
-- [ ] Grok: no key on this Mac, so nothing of Grok was run.
+- [x] Grok, five tiny requests (a tenth of a cent): the model list holds every default name Parrot uses
+      (`grok-4.20-0309-non-reasoning`, `grok-4.3`, `grok-voice-transcribe-2.0`, `grok-tts`); clean-up 1.4 s,
+      a one-line answer 4.0 s on `grok-4.3`, a 4.5 s Hinglish phrase to text 0.7 s, one spoken sentence 0.7 s.
+- [ ] Grok: the full 18 checks were not run (small budget on that key), and `grok-4.3` was slow for a
+      one-line answer; `grok-4-fast-non-reasoning`, last in the suggestions, is no longer in xAI's list.
 - [ ] Synthetic Telugu audio: a last short word was cut off as its own phrase and misheard ("T-Brand"); the
       clean-up repaired it. Check with a real voice whether short last words are cut off.
 - [ ] `dev/Parrot Dev.app` is missing from this tree (see `scripts/make_dev_app.py`); once rebuilt it needs

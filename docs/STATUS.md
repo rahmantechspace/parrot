@@ -31,7 +31,8 @@ logs and release setup.
   prices for the current OpenAI, Gemini and Grok models are in the Usage page's list.
 - **Tracing a problem:** each log line carries its session number; see [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md).
 - **Checked against the real services on 26 Nov** (Gemini and OpenAI, four languages; `CHECKLIST.md`, "Live
-  check"). **Not yet seen live:** Grok, and the card on screen while an answer streams. **Not built:** live
+  check"). Grok: five small requests, all fine. **Not yet seen live:** the card on screen while an
+  answer streams. **Not built:** live
   transcription sessions and streamed voices (decided against for now: they would raise users' AI costs). See
   the checklist, sections 3 and 4.
 
