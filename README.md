@@ -64,8 +64,9 @@ src/parrot/
                          quick menu, main window and its pages, onboarding
 
   backend/
-    core/                the controller (sessions, routing) and the pure logic: prompts, languages,
-                         voice commands, launcher, quick actions, workplace guard
+    core/                the controller, one file per job (session, dictation, commands, answers),
+                         and the pure logic: prompts, languages, voice commands, launcher,
+                         quick actions, workplace guard
     ai/                  router (failover, hedging, streamed answers), usage and cost
       providers/           one class per kind of AI service, behind one interface
       models/              provider catalog, each account's model list, what each model accepts

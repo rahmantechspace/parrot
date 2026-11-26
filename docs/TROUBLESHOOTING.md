@@ -15,7 +15,7 @@ The file rotates at 2 MB; `parrot.log.1` to `.3` are the older ones.
 ## 2. Read a line
 
 ```
-2026-11-26 10:15:02.123 INFO    core.controller          [process] s17 dictation done: total=968ms stt=253ms
+2026-11-26 10:15:02.123 INFO    core.dictation           [process] s17 dictation done: total=968ms stt=253ms
 └ when (ms)             └ level └ which file             └ thread  └ session  └ what happened
 ```
 
@@ -47,13 +47,13 @@ grep -E " (WARNING|ERROR|CRITICAL) " parrot.log
 A healthy dictation reads like this (times and level left out):
 
 ```
-core.controller        [MainThread] -   shortcut dictate pressed
+core.session           [MainThread] -   shortcut dictate pressed
 voice.stt.pipeline     [stt_0]      s17 segment 0 (2.4s audio) -> 851ms: <6 words>
-core.controller        [watchdog]   s17 session 17: user paused, finishing
-core.controller        [process]    s17 transcript ready 253ms after release (2 phrases): <14 words>
+core.session           [watchdog]   s17 session 17: user paused, finishing
+core.dictation         [process]    s17 transcript ready 253ms after release (2 phrases): <14 words>
 platform.macos.input   [process]    s17 paste: hands_off=True posted=True caret (47, 215)->(52, 215) confirmed=True chars=77
-core.controller        [process]    s17 dictation done: total=968ms stt=253ms polish=412ms via=openai:gpt-6-luna words=14
-core.controller        [process]    s17 session ended: ok after 968ms
+core.dictation         [process]    s17 dictation done: total=968ms stt=253ms polish=412ms via=openai:gpt-6-luna words=14
+core.dictation         [process]    s17 session ended: ok after 968ms
 ```
 
 ## 4. Symptom → where to look
@@ -62,13 +62,14 @@ core.controller        [process]    s17 session ended: ok after 968ms
 |---|---|---|
 | Shortcut does nothing | `shortcut … pressed` missing; `hotkey … not registered` | `backend/platform/*/hotkeys.py` |
 | "Didn't catch that" | `segment N skipped: …`, `dropped as invented` | `backend/voice/stt/pipeline.py` (thresholds in `VadConfig`) |
-| Listening never stops, or stops too soon | `user paused, finishing`; setting `autostop_pause` | `Controller._watchdog` in `backend/core/controller.py` |
+| Listening never stops, or stops too soon | `user paused, finishing`; setting `autostop_pause` | `_watchdog` in `backend/core/session.py` |
+| A command did the wrong thing | `command … -> …` (how it was understood), `voice command …`, `launcher …`, `quick action …` | `backend/core/commands.py`, `backend/core/assistant.py` |
 | Text is slow to appear | `dictation done: total= stt= polish=`: which number is big? | `stt`: speech-to-text route; `polish`: clean-up route (section 5) |
 | Text never appears, no error | `paste: … posted= confirmed=`; `voice command … not pressed` | `backend/platform/*/input.py`; permissions on the Privacy page |
-| Wrong language or script | `re-transcribing the whole clip`; `segment N … -> ` | `backend/core/lang.py`, `Controller._stt_hint` |
+| Wrong language or script | `re-transcribing the whole clip`; `segment N … -> ` | `backend/core/lang.py`, `_stt_hint` in `backend/core/dictation.py` |
 | An error bubble about the AI | `session ended: FAILED`, `benched provider:model: …` | `backend/ai/router.py`, `backend/ai/transport/http.py` (`raise_for`) |
 | A different provider answered | `fallback: X could not do JOB (…); Y did it` | Settings → AI providers; `AIRouter.chain` |
-| Answer card slow | `answer: first words NNNms after release`, `answer shown NNNms` | `backend/ai/providers/*` (`chat_stream`) |
+| Answer card slow | `answer: first words NNNms after release`, `answer shown NNNms` | `backend/core/answers.py`, `backend/ai/providers/*` (`chat_stream`) |
 | No voice, or a different voice | `voice: …`, `read aloud: route, voice, N characters in X s` | `backend/voice/tts/speaker.py` (`_choose`, `_audio`) |
 | A model setting is rejected | `provider:model doesn't take X; left out from now on` | `backend/ai/models/adapt.py`; remembered in `models.json` |
 | "Hey Parrot" not heard | `wake word unavailable: …` | `backend/voice/wakeword.py` |

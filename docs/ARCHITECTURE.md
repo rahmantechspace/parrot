@@ -42,7 +42,7 @@ controller. The backend never touches a widget; it reports through the `Bridge`.
 | `history.py` | What Parrot typed and answered: a SQLite database, old entries deleted automatically |
 | `apps.py` | Cross-platform app identity: exe names + bundle ids → one key ("outlook"), categories |
 | `frontend/` | Theme, icons, widgets, vector parrot `rig`, desktop `parrot`, `notch`, `bubble`, `quickmenu`, `answercard`, `main_window` + `pages/`, `onboarding`, `provider_panel` |
-| `backend/core/` | `controller.py` (sessions, routing, insertion), prompts (`engine`), languages (`lang`), voice commands (`actions`), `assistant`, `launcher`, `quick`, `workplace`, `rules`, `files`, `richtext`, `support` |
+| `backend/core/` | The controller, in five files: `controller.py` (shared state, start and stop), `session.py` (a recording from shortcut to hand-over), `dictation.py` (transcript, routing, clean-up, typing), `commands.py` (instructions), `answers.py` (questions, the card, read-aloud). Beside it the pure logic: prompts (`engine`), languages (`lang`), voice commands (`actions`), `assistant`, `launcher`, `quick`, `workplace`, `rules`, `files`, `richtext`, `support` |
 | `backend/ai/` | `router` (which provider and model, failover, streamed answers), `usage` |
 | `backend/ai/providers/` | The `Provider` interface (`base`) and one class per kind of service: OpenAI-compatible, xAI, Gemini, Anthropic (SDK), local Whisper |
 | `backend/ai/models/` | `catalog` (providers, defaults, key detection, extensions), `model_cache` (each account's models, what worked), `adapt` (settings a model rejects) |
@@ -85,7 +85,7 @@ package on the path.
 `logs.setup()` writes `logs/parrot.log` in the data folder (2 MB, three old files kept):
 
 ```
-2026-11-26 10:15:02.123 INFO    core.controller          [process] s17 dictation done: total=968ms stt=253ms …
+2026-11-26 10:15:02.123 INFO    core.dictation           [process] s17 dictation done: total=968ms stt=253ms …
 ```
 
 Modules use `log = logging.getLogger(__name__)`. Anything the user said or selected goes through `logs.said()`,

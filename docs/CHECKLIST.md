@@ -27,7 +27,7 @@ mean one clean-up request per phrase, and Parrot must not push its users' AI cos
 | 2 | Prices for the new models, so the Usage page and the budget alert are right | done `d1a7b9f` |
 | 3 | Delete the old log files on the development Mac (they hold dictated text) | done |
 | 4 | The places that catch every exception and say nothing: log, or say why silence is right | done |
-| 5 | Split `backend/core/controller.py` by job | open |
+| 5 | Split `backend/core/controller.py` by job | done `049fb71`, `a3b613d` |
 | 6 | Move the `PARROT_DEBUG` self-test commands out of `app.py` | open |
 | 7 | A type checker on `backend/ai/` and `backend/core/` | open |
 | 8 | Record the macOS build and start check after the restructure | open |
@@ -148,9 +148,11 @@ Dates from the providers' own deprecation pages, read on 26 Nov 2026. Re-read th
       `core/`, `platform/`, `integrations/`. Absolute imports throughout.
 - [x] The OS is behind one interface (`backend/platform/base.py`), the AI vendor behind another (`backend/ai/providers/base.py`)
 - [x] Lint clean on the whole tree; CI lints with the full rule set
-- [ ] `backend/core/controller.py` is 1,700 lines and does six jobs (recording sessions, dictation, commands, answers,
-      spreadsheets, read-aloud). Split it by job into `backend/core/session.py`, `backend/core/dictation.py`, `backend/core/commands.py`
-      and `backend/core/answers.py`, one at a time, each move covered by the existing controller tests.
+- [x] The controller is split by job: `controller.py` (220 lines: shared state, start and stop), `session.py`
+      (a recording), `dictation.py` (transcript to typed text), `commands.py`, `answers.py`. The parts are
+      mixed into one `Controller` class, so behaviour and the tests are unchanged.
+- [ ] `backend/core/dictation.py` is still 630 lines: routing (what was meant) and learning from corrections
+      could each be their own file.
 - [x] Saving and listing history stay at a few milliseconds with 50,000 entries (tested)
 - [ ] `app.py` (830 lines) mixes the Qt application with the `PARROT_DEBUG` self-test commands: move those to
       `debug.py`
