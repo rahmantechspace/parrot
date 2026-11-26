@@ -4,16 +4,11 @@ from __future__ import annotations
 
 import sys
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QSlider, QWidget
 
-from parrot.backend.voice.stt.audio import list_input_devices
 from parrot.frontend.pages.base import Page
 from parrot.frontend.widgets import Segmented, SettingRow, Toggle, label
-
-
-class _VoicesLoaded(QObject):
-    done = Signal(list)
 
 
 class VoicePage(Page):
@@ -26,7 +21,7 @@ class VoicePage(Page):
         mic = self.card("Microphone")
         dev = QComboBox()
         dev.addItem("System default", None)
-        for idx, name in list_input_devices():
+        for idx, name in self.app.controller.microphones():
             dev.addItem(name, idx)
         cur = s.get("mic_device")
         i = dev.findData(cur)

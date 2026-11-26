@@ -262,12 +262,3 @@ def capture_window(hwnd, max_side: int = 1600) -> Image.Image | None:
     except Exception as e:
         log.info("capture_window(%s) failed: %s", hwnd, e)
         return None
-
-
-def capture_foreground(max_side: int = 1600) -> tuple[Image.Image | None, int]:
-    """Capture the current foreground window. Returns (image or None, hwnd)."""
-    try:
-        hwnd = int(_user32.GetForegroundWindow() or 0)
-    except Exception:
-        hwnd = 0
-    return (capture_window(hwnd, max_side) if hwnd else None), hwnd

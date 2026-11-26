@@ -174,10 +174,6 @@ def set_key(provider_id: str, key: str | None) -> None:
         _file_set(provider_id, key)
 
 
-def has_key(provider_id: str) -> bool:
-    return bool(get_key(provider_id))
-
-
 def mask(key: str | None) -> str:
     if not key:
         return ""

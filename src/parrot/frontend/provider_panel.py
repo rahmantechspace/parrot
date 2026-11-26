@@ -6,16 +6,15 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 
-from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QObject, QRectF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QPainter
 from PySide6.QtWidgets import QComboBox, QFrame, QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from parrot import secrets
+from parrot.backend.ai import JOB_LABELS, JOBS
 from parrot.backend.ai.models import catalog, model_cache
-from parrot.backend.ai.providers.base import JOB_LABELS, JOBS
-from parrot.backend.ai.router import AIRouter
 from parrot.frontend import icons, theme
-from parrot.frontend.theme import p, qcolor
+from parrot.frontend.theme import p
 from parrot.frontend.widgets import Button, Pill, StatusLine, label
 
 BRAND = {"openai": ("#0F0F0F", "O"), "anthropic": ("#D97757", "A"), "gemini": ("#4285F4", "G"),
@@ -161,7 +160,7 @@ class ProviderCard(QFrame):
 
     # ------------------------------------------------------------------ state
     def connected(self) -> bool:
-        return AIRouter(self.app.settings).is_configured(self.pid)
+        return self.app.controller.router.is_configured(self.pid)
 
     def refresh(self):
         ok = self.connected()
@@ -233,7 +232,7 @@ class ProviderCard(QFrame):
         self.result.busy(f"Checking with {self.spec.name}…")
 
         def work():
-            ok, msg, models = AIRouter.test(self.pid, key or None, url)
+            ok, msg, models = self.app.controller.router.test(self.pid, key or None, url)
             self._sig.tested.emit(self.pid, ok, msg, models)
         threading.Thread(target=work, daemon=True, name="provider-test").start()
         self._pending = (key, url)
@@ -335,7 +334,3 @@ class KeyPasteBox(QFrame):
         if pid and catalog.looks_like_key(k):
             self.edit.clear()
             self.on_detect(pid, k)
-
-
-def _unused(_: QPointF | None = None):
-    return qcolor

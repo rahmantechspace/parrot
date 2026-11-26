@@ -90,12 +90,6 @@ class ParrotRig:
     def face(self, direction: int) -> None:
         self.facing = 1 if direction >= 0 else -1
 
-    def bump(self, kind: str = "hop", now: float = 0.0) -> None:
-        if kind == "hop":
-            self._act = _Act("hop", now, now + 0.45, {"h": 10})
-        elif kind == "flutter":
-            self._act = _Act("flutter", now, now + 0.7)
-
     # ------------------------------------------------------------------ behaviour
     def _update(self, now: float, level: float, dt: float) -> None:
         if self._state_t0 < 0:
@@ -535,28 +529,6 @@ class ParrotRig:
         hl.cubicTo(10, -10, 15, -4, 17, 4)
         g.drawPath(hl)
         g.restore()
-
-
-def render_sheet(path: str, size: int = 180) -> None:
-    """Dev helper: render every state side by side to a PNG."""
-    from PySide6.QtGui import QImage
-    rig = ParrotRig(seed=3)
-    states = [("idle", 0, 0), ("listening", 0.6, 0.2), ("talking", 0, 0), ("thinking", 0, 0), ("happy", 0, 0),
-              ("confused", 0, 0), ("paused", 0, 0), ("flying", 0, 0)]
-    img = QImage(size * len(states) * 2, size * 2, QImage.Format.Format_ARGB32)
-    img.setDevicePixelRatio(2)
-    img.fill(QColor("#EEF1F5"))
-    g = QPainter(img)
-    for i, (st, lx, ly) in enumerate(states):
-        rig.set_state(st)
-        rig.look(lx, ly)
-        t = 10.0 + i
-        for k in range(30):
-            rig.paint(QPainter(), QRectF(), t + k / 60, 0.6 if st == "talking" else 0.3) if False else None
-            rig._update(t + k / 60, 0.7 if st in ("talking", "listening") else 0.0, 1 / 60)
-        rig.paint(g, QRectF(i * size, 0, size, size), t + 0.5, 0.7 if st in ("talking", "listening") else 0.0)
-    g.end()
-    img.save(path)
 
 
 __all__ = ["ParrotRig", "STATES", "QBrush"]

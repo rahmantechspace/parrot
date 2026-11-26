@@ -265,12 +265,6 @@ class Recording:
     def start_hands_free(self, mode: str = "dictate") -> None:
         self._events.submit(lambda: self.begin_recording(mode, style="toggle"))
 
-    def toggle_listening(self, mode: str = "dictate") -> None:
-        if self.listening:
-            self.manual_finish()
-        else:
-            self.start_hands_free(mode)
-
     # ================================================================== sounds
     def sound_style(self) -> str:
         style = self.settings.get("sound_style")

@@ -10,8 +10,8 @@ import threading
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QHBoxLayout, QWidget
 
+from parrot.backend.ai import JOB_LABELS, JOBS
 from parrot.backend.ai.models import catalog, model_cache
-from parrot.backend.ai.providers.base import JOB_LABELS, JOBS
 from parrot.frontend.pages.base import Page
 from parrot.frontend.provider_panel import KeyPasteBox, ProviderCard
 from parrot.frontend.widgets import SettingRow, Toggle, label

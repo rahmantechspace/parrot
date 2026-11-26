@@ -125,6 +125,10 @@ class FakeRouter:
     def configured(self):
         return ["openai"]
 
+    def is_configured(self, pid):
+        from parrot import secrets
+        return bool(secrets.get_key(pid))        # as the real router: connected once a key is saved
+
     def default_provider(self):
         return None
 

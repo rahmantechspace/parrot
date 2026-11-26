@@ -135,6 +135,11 @@ class Controller(Recording, Dictation, Commands, Answers):
             except Exception:
                 log.debug("shutdown: stopping the wake word failed", exc_info=True)
 
+    def microphones(self) -> list:
+        """The microphones the user can choose from, as (device number, name)."""
+        from parrot.backend.voice.stt.audio import list_input_devices
+        return list_input_devices()
+
     def hotkey_combo(self, name: str = "dictate") -> str:
         key = {"dictate": "hotkey", "command": "command_hotkey", "learn": "learn_hotkey",
                "paste_last": "paste_last_hotkey"}[name]

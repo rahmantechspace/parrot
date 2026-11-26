@@ -43,7 +43,3 @@ def encode_jpeg(image, max_side: int = 1600, quality: int = 80, max_bytes: int =
             q -= 15
         else:
             img = downscale(img, int(max(img.size) * 0.75))
-
-
-def mime_of(data: bytes) -> str:
-    return "image/png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"

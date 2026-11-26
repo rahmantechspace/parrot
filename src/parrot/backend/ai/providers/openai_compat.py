@@ -229,8 +229,3 @@ class OpenAICompatProvider(Provider):
             return True
         except Exception:
             return False
-
-
-def spoken_language_code(codes: list[str]) -> str | None:
-    """ISO-639-1 code to force for Whisper-style models: only when the user speaks exactly one language."""
-    return codes[0] if len(codes) == 1 else None

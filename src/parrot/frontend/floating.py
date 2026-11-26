@@ -72,9 +72,3 @@ class FloatingWindow(QWidget):
         pt = point or QCursor.pos()
         screen = QGuiApplication.screenAt(pt) or QGuiApplication.primaryScreen()
         return screen.geometry()
-
-    def clamp_to_screen(self, x: int, y: int, margin: int = 6) -> QPoint:
-        r = self.screen_rect(QPoint(x + self.width() // 2, y + self.height() // 2))
-        x = max(r.left() + margin, min(x, r.right() - self.width() - margin))
-        y = max(r.top() + margin, min(y, r.bottom() - self.height() - margin))
-        return QPoint(x, y)

@@ -444,15 +444,6 @@ class MacPlatform(Platform):
             log.debug("notch lookup failed", exc_info=True)
         return None
 
-    def menu_bar_height(self) -> float:
-        try:
-            import AppKit
-            s = AppKit.NSScreen.mainScreen()
-            return float(s.frame().size.height - s.visibleFrame().size.height - s.visibleFrame().origin.y
-                         + s.frame().origin.y)
-        except Exception:
-            return 24.0
-
     def set_dock_visible(self, visible: bool) -> None:
         """Show Parrot in the Dock / ⌘Tab only while its main window is open."""
         try:
@@ -464,15 +455,3 @@ class MacPlatform(Platform):
                 app.activateIgnoringOtherApps_(True)
         except Exception:
             log.debug("activation policy change failed", exc_info=True)
-
-    def is_dark(self) -> bool:
-        try:
-            import AppKit
-            name = AppKit.NSApplication.sharedApplication().effectiveAppearance().name()
-            return "Dark" in str(name)
-        except Exception:
-            return False
-
-
-def _is_debug() -> bool:
-    return bool(os.environ.get("PARROT_DEBUG"))

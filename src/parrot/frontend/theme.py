@@ -266,11 +266,4 @@ def with_alpha(color: str, alpha: float) -> str:
     return f"rgba({q.red()},{q.green()},{q.blue()},{q.alphaF():.3f})"
 
 
-def lighten(color: str, amount: float) -> str:
-    q = qcolor(color)
-    h, s, l_, a = q.getHslF()
-    q.setHslF(h, s, max(0.0, min(1.0, l_ + amount)), a)
-    return q.name()
-
-
 __all__ = ["Palette", "LIGHT", "DARK", "p", "set_mode", "qcolor", "font", "tfont", "apply_palette", "replace"]

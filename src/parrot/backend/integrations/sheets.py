@@ -749,20 +749,6 @@ def resolve_collisions(patches: list, free_col: int) -> list:
             for t, b, left, rt in merged]
 
 
-def merge_patches(patches: list) -> list:
-    """F1 + F2:F108 -> one F1:F108 paste (same columns, touching rows)."""
-    out = []
-    for p in sorted(patches, key=lambda p: (p.left, p.top)):
-        if out:
-            q = out[-1]
-            same_cols = q.left == p.left and len(q.rows[0]) == len(p.rows[0])
-            if same_cols and q.top + len(q.rows) == p.top:
-                out[-1] = Patch(q.top, q.left, q.rows + p.rows)
-                continue
-        out.append(p)
-    return out
-
-
 def plan_sheet_changes(instruction: str, selection_tsv: str, ai, model: str, anchor: str | None,
                        timeout: float = 45) -> SheetPlan:
     """Changes-only plan for a big block (see CHANGES_PROMPT). Never raises. plan.patches holds the edits;

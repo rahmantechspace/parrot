@@ -29,10 +29,3 @@ def get() -> Platform:
             else:
                 _instance = NullPlatform()
         return _instance
-
-
-def set_platform(p: Platform | None) -> None:
-    """Tests: install a fake backend (None resets)."""
-    global _instance
-    with _lock:
-        _instance = p

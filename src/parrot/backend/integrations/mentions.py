@@ -152,10 +152,6 @@ def display(text: str, names: list[str]) -> str:
                          text)
 
 
-def has_tokens(text: str) -> bool:
-    return bool(_TOKEN_RE.search(text or ""))
-
-
 # ----------------------------------------------------------------------------- insertion
 def query_for(name: str) -> str:
     """What to type after "@": the start of the first name only, so a misheard surname or a slightly

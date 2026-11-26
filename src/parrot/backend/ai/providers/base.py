@@ -82,9 +82,6 @@ class Provider:
     def id(self) -> str:
         return self.spec.id
 
-    def supports(self, job: str) -> bool:
-        return job in self.spec.jobs
-
     # --- jobs (override what the provider can do)
     def chat(self, model: str, system: str, messages: list[Message], max_tokens: int = 2000,
              timeout: float = 45, job: str = COMMAND) -> ChatResult:

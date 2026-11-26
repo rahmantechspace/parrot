@@ -67,10 +67,6 @@ def name(code: str | None) -> str:
     return LANGS.get(code or "", (code or "", ""))[0]
 
 
-def native_name(code: str | None) -> str:
-    return LANGS.get(code or "", ("", code or ""))[1]
-
-
 def script(code: str | None) -> str | None:
     return _SCRIPT_OF_LANG.get(code or "")
 

@@ -6,7 +6,7 @@ import math
 from collections.abc import Callable
 
 from PySide6.QtCore import Property, QEasingCurve, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QKeySequence, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
     QFrame,
@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
-    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -180,12 +179,6 @@ class IconButton(QAbstractButton):
         self._hover = False
         if on_click:
             self.clicked.connect(lambda *_: on_click())
-
-    def set_icon(self, name: str, color: str | None = None):
-        self.icon_name = name
-        if color:
-            self._color = color
-        self.update()
 
     def enterEvent(self, e):
         self._hover = True
@@ -569,16 +562,6 @@ def clear_layout(lay) -> None:
         elif it.layout() is not None:
             clear_layout(it.layout())
             it.layout().deleteLater()
-
-
-def expanding() -> QSizePolicy:
-    return QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-
-
-def rounded_path(rect: QRectF, r: float) -> QPainterPath:
-    path = QPainterPath()
-    path.addRoundedRect(rect, r, r)
-    return path
 
 
 __all__ = ["Button", "IconButton", "Toggle", "Segmented", "SettingRow", "Card", "Pill", "Spinner", "StatusLine",

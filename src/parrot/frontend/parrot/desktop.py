@@ -239,29 +239,6 @@ class DesktopParrot(FloatingWindow):
                     return
         self.move(x, y)
 
-    def vanish_up(self) -> None:
-        """Into the nest: a quick rise and fade, then hidden."""
-        if not hasattr(self, "_vanish"):
-            self._vanish = QPropertyAnimation(self, b"windowOpacity", self)
-            self._vanish.setDuration(180)
-            self._vanish.finished.connect(self._after_vanish)
-        self._fade.stop()
-        self._vanish.stop()
-        self._vanish.setStartValue(self.windowOpacity())
-        self._vanish.setEndValue(0.0)
-        self._vanish.start()
-        self.flight_target = QPoint(self.x(), self.y() - 18)
-
-    def _after_vanish(self):
-        if self.life.in_nest:
-            self.hide()
-            self.setWindowOpacity(1.0)
-            self.flight_target = None
-            spot = self.life.nest_spot()
-            if spot is not None:
-                self.move(spot)
-                self.spring.x, self.spring.y, self.spring.vx, self.spring.vy = spot.x(), spot.y(), 0, 0
-
     def reappear(self, animate: bool = True) -> None:
         if self.user_hidden:
             return
@@ -653,8 +630,7 @@ class DesktopParrot(FloatingWindow):
             self.life.tick(now)
             self._update_perch_nest()
             if self.life.in_nest:
-                vanishing = getattr(self, "_vanish", None)
-                if self.isVisible() and (vanishing is None or vanishing.state() != QPropertyAnimation.State.Running):
+                if self.isVisible():
                     self.hide()
                 return
             hide_full = self.fullscreen_app and self.mode == "idle" and not self.menu_open

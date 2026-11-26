@@ -200,10 +200,6 @@ def label_for(process: str) -> str:
     return (process or "app").removesuffix(".exe").capitalize()
 
 
-def has_category(ctx: AppContext, category: str) -> bool:
-    return category in ctx.categories
-
-
 _CHAT_TITLES = re.compile(r"whatsapp|slack|discord|microsoft teams|\bteams\b|messenger|telegram|"
                           r"google chat|chatgpt|\bclaude\b|gemini|copilot|\bgrok\b", re.I)
 
