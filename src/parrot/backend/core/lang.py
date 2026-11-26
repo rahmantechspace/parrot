@@ -5,14 +5,12 @@ uk (Ukrainian), pl (Polish), hu (Hungarian), ro (Romanian), de (German), te (Tel
 
     detect(text)            -> "en" | "hi" | ... | None   (script + stopword heuristics, no I/O, ~µs);
                                romanized Hinglish / Tenglish / Tanglish is "hi" / "te" / "ta" too
-    is_romanized(text)      -> True for Hindi/Telugu/Tamil written in Latin letters
     resolve(text, settings) -> detect(), corrected by settings["spoken_languages"] (e.g. Ukrainian that
                                Whisper wrote as Russian, Hindi that it wrote in Urdu script)
     name(code)              -> "Spanish"
     script(code)            -> "Latin" | "Devanagari" | "Cyrillic" | "Han" | "Telugu" | "Tamil"
     script_of(text)         -> dominant script of a text (or None)
     end_punct(code)         -> sentence-final full stop ("।" hi, "。" zh, "." otherwise)
-    question_mark(code)     -> "？" zh, "?" otherwise
     split_wake_phrase(text) -> the command after "Hey Parrot" in any supported language, else None
     lcid_matches(code, sapi_language_attr) -> does a SAPI voice token speak this language?
 
@@ -73,10 +71,6 @@ def script(code: str | None) -> str | None:
 
 def end_punct(code: str | None) -> str:
     return {"hi": "।", "zh": "。"}.get(code or "", ".")
-
-
-def question_mark(code: str | None) -> str:
-    return {"zh": "？"}.get(code or "", "?")
 
 
 # --------------------------------------------------------------------------- scripts
@@ -223,11 +217,6 @@ def _detect_romanized(words: list, en_score: float) -> str | None:
     if scores[best] >= 2 and scores[best] >= en_score and list(scores.values()).count(scores[best]) == 1:
         return best
     return None
-
-
-def is_romanized(text: str) -> bool:
-    """Hindi / Telugu / Tamil written in Latin letters (Hinglish, Tenglish, Tanglish)?"""
-    return script_of(text) == "Latin" and detect(text) in ("hi", "te", "ta")
 
 
 def _detect_latin(text: str) -> str | None:

@@ -46,9 +46,9 @@ def test_detect(code, text):
 
 
 def test_romanized():
-    assert lang.is_romanized("Meeting kal 4 baje hai, sabko inform kar dena.")
-    assert lang.is_romanized("Manam repu Vijayawada lo kaludam.")
-    assert not lang.is_romanized("मीटिंग कल 4 बजे है") and not lang.is_romanized("I will call you tomorrow")
+    assert lang.detect("Meeting kal 4 baje hai, sabko inform kar dena.") == "hi"
+    assert lang.detect("Manam repu Vijayawada lo kaludam.") == "te"
+    assert lang.detect("I will call you tomorrow") == "en"
     for t in ["I have to go to the office today", "So, like, the meeting is at four", "Do it now please"]:
         assert lang.detect(t) == "en", t
 
@@ -80,7 +80,6 @@ def test_script_and_names_and_punct():
     assert lang.script_of("hello") == "Latin" and lang.script_of("123") is None
     assert lang.name("uk") == "Ukrainian" and lang.name("xx") == "xx"
     assert (lang.end_punct("hi"), lang.end_punct("zh"), lang.end_punct("de")) == ("।", "。", ".")
-    assert (lang.question_mark("zh"), lang.question_mark("fr")) == ("？", "?")
     assert lang.script("te") == "Telugu" and lang.script("ta") == "Tamil" and lang.name("ta") == "Tamil"
     assert lang.script("uk") == "Cyrillic" and lang.script("hu") == "Latin"
 

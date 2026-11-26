@@ -45,7 +45,6 @@ uses Alt/Option or the Windows key.
 from __future__ import annotations
 
 import re
-import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -313,28 +312,6 @@ def unavailable(action: Action, ctx=None) -> tuple | None:
     return None
 
 
-# --------------------------------------------------------------------------- last insertion
-
-_last_lock = threading.Lock()
-_last_insertion: tuple | None = None      # (text, monotonic time)
-
-
-def remember_insertion(text: str) -> None:
-    """Record the text Parrot just pasted (call after every successful insert)."""
-    global _last_insertion
-    with _last_lock:
-        _last_insertion = (text, time.monotonic()) if text else None
-
-
-def last_insertion() -> str | None:
-    with _last_lock:
-        return _last_insertion[0] if _last_insertion else None
-
-
-def forget_insertion() -> None:
-    remember_insertion("")
-
-
 # --------------------------------------------------------------------------- perform
 
 def perform(action: Action, send: Callable[[str], object] | None = None, ctx=None) -> bool:
@@ -354,6 +331,4 @@ def perform(action: Action, send: Callable[[str], object] | None = None, ctx=Non
             time.sleep(0.02)
         result = send(key)
         ok = ok and (result is None or bool(result))
-    if action.kind == "undo_last":
-        forget_insertion()
     return ok

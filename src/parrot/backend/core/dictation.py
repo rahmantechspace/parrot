@@ -214,8 +214,6 @@ class Dictation(Commands):
                 if literal is None:
                     return
                 result = self.platform.insert_text(literal, restore=self._restore(), ctx=target)
-                if result == InsertResult.OK:
-                    actions.remember_insertion(literal)
                 self._finish_dictation(target, persona, raw, literal, spoken_s, released, stt_ms, 0, "literal", result)
                 return
         if not live_typed:
@@ -273,7 +271,6 @@ class Dictation(Commands):
             return
         result = self.platform.insert_text(text, restore=self._restore(), ctx=target)
         if result == InsertResult.OK:
-            actions.remember_insertion(text)
             self._watch_edits(text, target)
         self._finish_dictation(target, persona, raw, text, spoken_s, released, stt_ms, polish_ms, how, result)
 

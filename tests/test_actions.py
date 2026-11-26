@@ -184,16 +184,10 @@ def test_sender_failure_reported():
     assert perform(parse_action("select all"), send=FakeSender(result=None)) is True
 
 
-def test_remember_and_scratch_that():
-    actions.remember_insertion("Hello world.")
-    assert actions.last_insertion() == "Hello world."
+def test_scratch_that_undoes():
     fake = FakeSender()
     assert perform(parse_action("scratch that"), send=fake) is True
     assert fake.calls == ["undo"]
-    assert actions.last_insertion() is None
-    actions.remember_insertion("x")
-    actions.forget_insertion()
-    assert actions.last_insertion() is None
 
 
 def test_is_chat_app():
