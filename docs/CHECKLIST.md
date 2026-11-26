@@ -16,9 +16,25 @@ Newest first. One line per finished piece of work, with its commit; what is stil
 | 26 Nov | Code moved into `frontend/` and `backend/` (`ai`, `voice/stt`, `voice/tts`, `vision`), imports absolute | `bb4084e` |
 | 26 Nov | Streamed answers, Grok speech, Gemini / OpenAI / Grok first, private logs, this checklist | `0de1c83` |
 
-**Next, in this order:** (1) see streamed answers live on one real question; (2) live transcription sessions
-(section 3), which OpenAI's voices also need by 6 Jan 2027; (3) split `backend/core/controller.py` by job
-(section 7).
+## Work list
+
+Agreed on 26 Nov 2026 and done in this order. Dictation speed stays as it is: typing while you speak would
+mean one clean-up request per phrase, and Parrot must not push its users' AI costs up.
+
+| # | Task | State |
+|---|---|---|
+| 1 | OpenAI voices stop on 6 Jan 2027: accept the system-voice fallback and say so in the docs | open |
+| 2 | Prices for the new models, so the Usage page and the budget alert are right | open |
+| 3 | Delete the old log files on the development Mac (they hold dictated text) | open |
+| 4 | The places that catch every exception and say nothing: log, or say why silence is right | open |
+| 5 | Split `backend/core/controller.py` by job | open |
+| 6 | Move the `PARROT_DEBUG` self-test commands out of `app.py` | open |
+| 7 | A type checker on `backend/ai/` and `backend/core/` | open |
+| 8 | Record the macOS build and start check after the restructure | open |
+| 9 | Streamed answers seen live on one real question | waits for Rahman |
+| 10 | Installer tried on a real Windows PC | waits for Rahman |
+| 11 | GitHub: two-factor sign-in on, signing key added | waits for Rahman |
+| 12 | Merge `restructure` into `main` | waits for Rahman |
 
 ## 1. Before every commit
 
