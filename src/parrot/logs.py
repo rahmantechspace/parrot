@@ -5,7 +5,7 @@
 
 Every module logs through `logging.getLogger(__name__)`, so each line names the part of Parrot it came from:
 the module's path without the leading `parrot.backend.` (`ai.router` is `backend/ai/router.py`,
-`frontend.notch` is `frontend/notch.py`).
+`frontend.parrot.notch` is `frontend/parrot/notch.py`).
 
 One recording and everything done with it (transcribing its phrases, cleaning up, typing, answering, reading
 aloud) is a *session*. Its number is on every line it causes, whichever thread wrote the line, so

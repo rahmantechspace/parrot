@@ -31,10 +31,10 @@ def test_a_line_says_when_how_bad_where_and_what(parrot_log):
     path, read = parrot_log
     logs.setup(path)
     logging.getLogger("parrot.backend.ai.router").info("benched %s", "openai:gone")
-    logging.getLogger("parrot.frontend.notch").info("shown")
+    logging.getLogger("parrot.frontend.parrot.notch").info("shown")
     logging.getLogger("parrot.backend.core.controller").debug("not written at the normal level")
     line, second = read().strip().splitlines()
-    assert " frontend.notch " in second
+    assert " frontend.parrot.notch " in second
     assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} INFO    ai\.router +\[MainThread\] - benched openai:gone",
                         line), line
 

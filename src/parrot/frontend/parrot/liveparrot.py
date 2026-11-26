@@ -34,10 +34,10 @@ class LiveParrot(QWidget):
     def set_style(self, style: str):
         self._state = None
         if style == "modern":
-            from parrot.frontend.rig import ParrotRig
+            from parrot.frontend.parrot.rig import ParrotRig
             self.rig, self.bird = ParrotRig(), None
         else:
-            from parrot.frontend.bird import Bird
+            from parrot.frontend.parrot.bird import Bird
             dpr = self.devicePixelRatioF() or 2.0
             self.bird, self.rig = Bird(int(self.width() * 1.25 * dpr)), None
             self._dpr = dpr

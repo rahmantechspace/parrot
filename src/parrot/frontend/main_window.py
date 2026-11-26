@@ -89,7 +89,7 @@ class MainWindow(QWidget):
         brand = QHBoxLayout()
         brand.setContentsMargins(8, 0, 0, 12)
         brand.setSpacing(10)
-        from parrot.frontend.liveparrot import LiveParrot
+        from parrot.frontend.parrot.liveparrot import LiveParrot
         self.mascot = LiveParrot(38, style=app.settings.get("parrot_style") or "classic")
         self.mascot.setToolTip("Hi! I'm Parrot.")
         brand.addWidget(self.mascot)

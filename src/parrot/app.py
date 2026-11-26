@@ -155,7 +155,7 @@ class ParrotApp(QObject):
     def _build_companion(self):
         if self._use_notch():
             if self.notch is None:
-                from parrot.frontend.notch import NotchIsland
+                from parrot.frontend.parrot.notch import NotchIsland
                 self.notch = NotchIsland(self)
                 self.notch.clicked.connect(self._open_menu_from_notch)
                 self.notch.double_clicked.connect(lambda: self.controller.start_hands_free())
@@ -163,7 +163,7 @@ class ParrotApp(QObject):
         elif self.notch is not None:
             self.notch.hide()
         if self.parrot is None:
-            from parrot.frontend.parrot import DesktopParrot
+            from parrot.frontend.parrot.desktop import DesktopParrot
             self.parrot = DesktopParrot(self)
             self.parrot.clicked.connect(self.toggle_menu)
             self.parrot.double_clicked.connect(lambda: self.controller.start_hands_free())

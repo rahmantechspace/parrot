@@ -70,7 +70,7 @@ def grab(widget, name, bg="#E9ECF1"):
 
 
 def parrot_states():
-    from parrot.frontend.parrot import DesktopParrot
+    from parrot.frontend.parrot.desktop import DesktopParrot
     a = fake_app()
     w = DesktopParrot(a)
     for _ in range(200):
@@ -128,7 +128,7 @@ def card():
 
 
 def notch():
-    from parrot.frontend.notch import NotchIsland
+    from parrot.frontend.parrot.notch import NotchIsland
     a = fake_app()
     n = NotchIsland(a)
     n.has_notch = True

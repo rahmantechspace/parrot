@@ -80,7 +80,7 @@ class Life:
         if got is None:
             return None
         pt, _frame = got
-        from parrot.frontend.parrot import CX, FEET_Y
+        from parrot.frontend.parrot.desktop import CX, FEET_Y
         return QPoint(int(pt.x() - CX), int(pt.y() - FEET_Y))
 
     def _side_toward(self, x: float) -> int:
@@ -95,7 +95,7 @@ class Life:
         if got is None:
             return 1.0
         pt, frame = got
-        from parrot.frontend.parrot import BIRD
+        from parrot.frontend.parrot.desktop import BIRD
         small = max(0.2, min(1.0, frame / BIRD))
         f = self._feet()
         d = math.hypot(f.x() - pt.x(), f.y() - pt.y())
@@ -136,7 +136,7 @@ class Life:
                 and not p._dragging and abs(p.x() - p.home.x()) < 3 and abs(p.y() - p.home.y()) < 3)
 
     def _feet(self) -> QPointF:
-        from parrot.frontend.parrot import CX, FEET_Y
+        from parrot.frontend.parrot.desktop import CX, FEET_Y
         return QPointF(self.p.x() + CX, self.p.y() + FEET_Y)
 
     # ------------------------------------------------------------------ nest
@@ -200,16 +200,16 @@ class Life:
     # ------------------------------------------------------------------ foraging & hunting
     def _ground(self):
         """Window y that stands the parrot's feet on the bottom of the usable screen, and the screen rect."""
-        from parrot.frontend.parrot import FEET_Y, H, W
+        from parrot.frontend.parrot.desktop import FEET_Y, H, W
         scr = self.p.screen_rect(self.p.home + QPoint(W // 2, H // 2))
         return int(scr.bottom() - FEET_Y - 3), scr
 
     def _strike(self) -> tuple[float, float]:
         """Where the beak tip is at the bottom of a peck: (px in front of the feet, px above the feet line)."""
-        from parrot.frontend.parrot import BIRD
+        from parrot.frontend.parrot.desktop import BIRD
         b = getattr(self.p, "bird", None)
         if b is not None and getattr(self.p, "rig", None) is None and "peck" in b.poses:
-            from parrot.frontend.bird import _beak_tips
+            from parrot.frontend.parrot.bird import _beak_tips
             tip = _beak_tips(b._art).get("peck")
             if tip:
                 return BIRD * max(0.1, tip[0] - 0.5), BIRD * max(0.0, 0.905 - tip[1])
@@ -229,7 +229,7 @@ class Life:
 
     def _start_forage(self, now: float) -> None:
         p = self.p
-        from parrot.frontend.parrot import CX, FEET_Y, W
+        from parrot.frontend.parrot.desktop import CX, FEET_Y, W
         y, scr = self._ground()
         x = self.rng.randint(scr.left() + 80, max(scr.left() + 81, scr.right() - W - 80))
         feet_y = y + FEET_Y
@@ -242,7 +242,7 @@ class Life:
             self.seeds = [QPointF(cx + self.rng.choice((-1, 1)) * self.rng.uniform(16, 60),
                                   feet_y - 2 + self.rng.uniform(-1, 1)) for _ in range(self.rng.randint(5, 7))]
         else:
-            from parrot.frontend.critter import Bug
+            from parrot.frontend.parrot.critter import Bug
             self.bug = Bug(int(feet_y - 5), scr.left() + 30, scr.right() - 30, rng=self.rng)
             self.bug.start()
         self.foraging, self.going_home = True, False
@@ -403,8 +403,8 @@ class Life:
         """The caught bug, held crosswise in the beak, legs wriggling."""
         if not self.carrying:
             return
-        from parrot.frontend.critter import paint_bug
-        from parrot.frontend.parrot import BIRD, CX, CY
+        from parrot.frontend.parrot.critter import paint_bug
+        from parrot.frontend.parrot.desktop import BIRD, CX, CY
         b = getattr(self.p, "bird", None)
         if b is not None and getattr(self.p, "rig", None) is None:
             fx, fy = b.beak_tip()

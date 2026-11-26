@@ -22,8 +22,8 @@ from PySide6.QtGui import QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QApplication
 
 from parrot.backend import platform as _platform
-from parrot.frontend import effects, nest
 from parrot.frontend.floating import FloatingWindow, native_windows
+from parrot.frontend.parrot import effects, nest
 
 SIDE = 120            # room beside the notch: the half-out nest, the bird, sparkles
 BELOW = 70
@@ -95,10 +95,10 @@ class NotchIsland(FloatingWindow):
         x0, x1, top, feet = GEOMETRY[self._style]
         self.frame = (self.nh - 3) / (feet - top)       # the standing bird is as tall as the notch
         if self._style == "modern":
-            from parrot.frontend.rig import ParrotRig
+            from parrot.frontend.parrot.rig import ParrotRig
             self._rig, self._bird = ParrotRig(), None
         else:
-            from parrot.frontend.bird import Bird
+            from parrot.frontend.parrot.bird import Bird
             dpr = self.screen().devicePixelRatio() if self.screen() else 2.0
             self._bird, self._rig = Bird(int(round(self.frame * dpr))), None
             self._bird_dpr = dpr

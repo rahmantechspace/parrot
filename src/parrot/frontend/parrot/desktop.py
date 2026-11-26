@@ -28,8 +28,9 @@ from PySide6.QtGui import QColor, QCursor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication
 
 from parrot.backend import platform as _platform
-from parrot.frontend import effects, icons, theme
+from parrot.frontend import icons, theme
 from parrot.frontend.floating import FloatingWindow
+from parrot.frontend.parrot import effects
 from parrot.frontend.theme import p, qcolor
 
 log = logging.getLogger(__name__)
@@ -122,7 +123,7 @@ class DesktopParrot(FloatingWindow):
         self.flight_target: QPoint | None = None
         self.flown = False
         self._flew_to_caret = False
-        from parrot.frontend.life import Life
+        from parrot.frontend.parrot.life import Life
         self.life = Life(self)
         self._perch_win = None
         self.move(x, y)
@@ -162,14 +163,14 @@ class DesktopParrot(FloatingWindow):
             if self.bird is None:
                 threading.Thread(target=self._load_bird, name="bird-load", daemon=True).start()
         else:
-            from parrot.frontend.rig import ParrotRig
+            from parrot.frontend.parrot.rig import ParrotRig
             self.rig = ParrotRig()
             self._bird_state = None
         self.update()
 
     def _load_bird(self):
         try:
-            from parrot.frontend.bird import Bird
+            from parrot.frontend.parrot.bird import Bird
             b = Bird(int(round(BIRD * self.dpr)))
             for pose in ("side", "toward", "side_talk", "toward_talk", "happy", "preen", "look_back"):
                 for d in ("right", "left"):
@@ -218,7 +219,7 @@ class DesktopParrot(FloatingWindow):
                 self._perch_win.hide()
             return
         if self._perch_win is None:
-            from parrot.frontend.nest import PerchNest
+            from parrot.frontend.parrot.nest import PerchNest
             self._perch_win = PerchNest()
         self._perch_win.show_at(self.home.x() + CX, self.home.y() + PERCH_RIM_Y)
 
@@ -729,7 +730,7 @@ class DesktopParrot(FloatingWindow):
         # sitting in its nest at the perch (no notch): far rim behind the bird, bowl in front of it
         in_perch_nest = self.life.perch_nest and self.life.at_perch()
         if in_perch_nest:
-            from parrot.frontend import nest as _nest
+            from parrot.frontend.parrot import nest as _nest
             nb, nf = _nest.layers(*_nest.PERCH, float(self.devicePixelRatioF() or 2.0))
             nest_pos = QPointF(CX - _nest.PERCH[0] / 2 - _nest.PAD, PERCH_RIM_Y - _nest.PERCH[2] / 2 - _nest.PAD)
             g.drawPixmap(nest_pos, nb)

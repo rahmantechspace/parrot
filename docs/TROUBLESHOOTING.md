@@ -20,8 +20,8 @@ The file rotates at 2 MB; `parrot.log.1` to `.3` are the older ones.
 ```
 
 - **Which file:** the module path under `src/parrot/`, without `backend.`. `ai.router` is
-  `backend/ai/router.py`; `voice.stt.pipeline` is `backend/voice/stt/pipeline.py`; `frontend.notch` is
-  `frontend/notch.py`.
+  `backend/ai/router.py`; `voice.stt.pipeline` is `backend/voice/stt/pipeline.py`; `frontend.parrot.notch` is
+  `frontend/parrot/notch.py`.
 - **Session:** one recording and everything done with it. `-` means the line belongs to no recording
   (start-up, settings, the parrot's idle life).
 - **Level:** `INFO` is normal life. `WARNING` is something that went wrong and was handled (a fallback, a
