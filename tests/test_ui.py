@@ -392,36 +392,41 @@ def test_the_parrot_is_drawn_bending_down_for_every_seed_and_for_the_bug(qapp, c
     """What the user sees, not only what is counted: while a peck is under way the frame that is painted is the
     bent-down pose (the illustrated parrot) or a forward lean (the vector parrot)."""
     from parrot.frontend.parrot.desktop import DesktopParrot
-    monkeypatch.setattr(ctrl.platform, "idle_seconds", lambda: 200.0, raising=False)
+    idle = {"s": 3.0}
+    monkeypatch.setattr(ctrl.platform, "idle_seconds", lambda: idle["s"], raising=False)
     for style, activity in (("classic", "seeds"), ("classic", "bug"), ("vector", "seeds")):
         ctrl.settings.set("parrot_style", style)
+        idle["s"] = 3.0                                       # at work: it stays put while its art loads
         bird = DesktopParrot(_App(ctrl))
         bird.show()
-        life = bird.life
-        life._last_activity = "bug" if activity == "seeds" else "seeds"
-        _run(bird, 0.05)
-        assert life.foraging and life.activity == activity
-        for _ in range(200):                                  # the art is loaded off the main thread
+        for _ in range(400):                                  # (the art is loaded off the main thread)
             if bird.bird is not None or bird.rig is not None:
                 break
             _run(bird, 0.02)
+        assert bird.bird is not None or bird.rig is not None
+        life = bird.life
+        life._last_activity = "bug" if activity == "seeds" else "seeds"
+        idle["s"] = 200.0                                     # away: out it goes
+        _run(bird, 0.05, paint=True)
+        assert life.foraging and life.activity == activity
         pecks = bent = 0
         was_pecking = False
         for _ in range(900):
-            _run(bird, 0.02, paint=True)
-            if life._peck is None:
-                life._next_act = 0                            # no waiting between pecks
             pecking = life._peck is not None
             if pecking:
-                tilt, dip = life.peck_tilt(time.time())
+                tilt, _dip = life.peck_tilt(time.time())
                 drawn_bent = (bird.bird.pose_now == "peck") if bird.rig is None else abs(tilt) > 1.0
                 bent += drawn_bent and not was_pecking
                 pecks += not was_pecking
+            else:
+                life._next_act = 0                            # no waiting between pecks
             was_pecking = pecking
             if not life.foraging:
                 break
+            _run(bird, 0.02, paint=True)
         assert pecks >= 1 and bent == pecks, (style, activity, pecks, bent)
-        bird.close()
+        bird._timer.stop()
+        bird.hide()
 
 
 def test_no_foraging_while_you_work(qapp, ctrl, monkeypatch):

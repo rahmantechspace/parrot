@@ -44,7 +44,7 @@ class AnthropicProvider(Provider):
         with self._lock:
             if self._client is None:
                 import anthropic
-                kw = {"api_key": self.api_key or None, "max_retries": 0, "timeout": 60.0}
+                kw: dict[str, Any] = {"api_key": self.api_key or None, "max_retries": 0, "timeout": 60.0}
                 if self.base_url and self.base_url != self.spec.base_url:
                     kw["base_url"] = self.base_url
                 self._client = anthropic.Anthropic(**kw)

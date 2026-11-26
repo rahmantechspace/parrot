@@ -20,7 +20,9 @@ from parrot.backend.core import actions, cleanup, dictionary, lang, launcher, wo
 from parrot.backend.core.assistant import (
     addressed_to_parrot,
 )
+from parrot.backend.core.commands import Commands
 from parrot.backend.core.lang import split_wake_phrase
+from parrot.backend.core.state import INDIC_SCRIPTS
 from parrot.backend.integrations import mentions, sheets
 from parrot.backend.platform.base import InsertResult
 from parrot.backend.prompts.dictation import polish_prompt
@@ -30,14 +32,11 @@ from parrot.logs import said
 
 log = logging.getLogger(__name__)
 
-_INDIC_SCRIPTS = {"hi": "Devanagari", "te": "Telugu", "ta": "Tamil"}
 
 
-class Dictation:
+class Dictation(Commands):
     """Mixed into `Controller`, which owns the state used here (`router`, `platform`, `memory`, `history`, `ui`)."""
 
-    RECENT_LANG_S = 12 * 3600      # how long a conversation's language is remembered
-    RECENT_ANY_S = 10 * 60
 
     # ================================================================== processing
     def _process(self, samples, mode, target, live, released, sid, wake=False) -> None:
@@ -143,36 +142,6 @@ class Dictation:
             return "", 1
         return raw, 1
 
-    def _stt_hint(self, target: AppContext) -> str | None:
-        hint = lang.stt_hint(self.settings)
-        if not hint:
-            return None
-        hint += (". They often mix languages in one sentence, including languages not listed. Write every word in "
-                 "the language it was actually spoken in - never translate a word or turn the sentence into one "
-                 "language")
-        recent = self._recent_language(target)
-        if recent:
-            hint += (f". This conversation has mostly been in {lang.LANGS[recent][0]}; use that only to decide "
-                     f"unclear words")
-        roman = [c for c in lang.spoken_languages(self.settings) if c in _INDIC_SCRIPTS and self.rules.romanize(c)]
-        if roman:
-            names = " and ".join(lang.LANGS[c][0] for c in roman)
-            scripts = " or ".join(_INDIC_SCRIPTS[c] for c in roman)
-            hint += f". Write {names} speech in English (Latin) letters, the way people type it in chat, never in {scripts} script"
-        return hint
-
-    @staticmethod
-    def _conversation_key(target: AppContext) -> str:
-        return f"{target.key}|{(target.title or '').strip()[:80]}"
-
-    def _recent_language(self, target: AppContext) -> str | None:
-        now = time.time()
-        code, at = self._recent_lang.get(self._conversation_key(target), (None, 0))
-        if code and now - at < self.RECENT_LANG_S:
-            return code
-        code, at = self._recent_lang.get("*", (None, 0))
-        return code if code and now - at < self.RECENT_ANY_S else None
-
     def _note_language(self, target: AppContext, text: str) -> None:
         code = lang.resolve(text, self.settings)
         if not code or code == "en" or code not in lang.spoken_languages(self.settings):
@@ -186,7 +155,7 @@ class Dictation:
         if not spoken:
             return False
         allowed = spoken | {"en"}
-        romanizing = any(c in _INDIC_SCRIPTS and self.rules.romanize(c) for c in spoken)
+        romanizing = any(c in INDIC_SCRIPTS and self.rules.romanize(c) for c in spoken)
         for seg in segments:
             t = (getattr(seg, "text", "") or "").strip()
             if not t:
@@ -292,9 +261,10 @@ class Dictation:
         text = dictionary.apply_replacements(text, mem.get("replacements"))
         if how != "snippet":
             text = cleanup.fit_field(text, self.field_at_start)   # no full stop in an address bar / search box
-        text = self._work_safe(text, target)
-        if text is None:
+        safe = self._work_safe(text, target)
+        if safe is None:
             return
+        text = safe
         if tag_names:
             self._insert_with_mentions(text, tag_names, target)
             shown = mentions.display(mentions.repair(text, len(tag_names)), tag_names)
@@ -403,18 +373,6 @@ class Dictation:
         except Exception:
             log.debug("early clean-up not started", exc_info=True)
 
-    def _restore(self) -> bool:
-        return bool(self.settings.get("restore_clipboard", True))
-
-    def signoff_name(self) -> str:
-        name = self.settings.get("signoff_name")
-        if name:
-            return name
-        try:
-            return self.platform.user_full_name()
-        except Exception:
-            return ""
-
     def _screen_question(self, raw: str, target: AppContext) -> bool:
         """"what do you see on my screen?" without the wake phrase. Not in chats: there it is a message to the
         person you are sharing your screen with. In an email it is for Parrot."""
@@ -461,48 +419,6 @@ class Dictation:
                          duration=5)
         elif tagged:
             self.ui.show("done", "Tagged " + ", ".join(tagged), target.label, duration=2)
-
-    def _work_safe(self, text: str | None, target: AppContext) -> str | None:
-        """Work apps never get profanity or harsh wording. Returns the text to type, or None to hold it back."""
-        level = workplace.tier(target)
-        if not level or not text:
-            return text
-        bad = workplace.find_profanity(text)
-        harsh = workplace.find_harsh(text) if level == "formal" else []
-        if not bad and not harsh:
-            return text
-        fixed = ""
-        try:
-            fixed = cleanup.no_dashes(self.router.chat(POLISH, workplace.rewrite_system(level, target.label), text,
-                                                      max_tokens=2000, timeout=20).strip())
-        except AIError as e:
-            log.warning("workplace rewrite failed: %s", e)
-        if fixed and not workplace.find_profanity(fixed):
-            return fixed
-        self.ui.show("error", "Held back: not right for work",
-                     f"It had words that don't belong in {target.label}. Say it again in other words?", duration=6)
-        self._cue("error")
-        return None
-
-    def _insert_problem(self, result: str) -> bool:
-        paste = self.platform.paste_hint
-        if result == InsertResult.BLOCKED:
-            self.ui.show("error", f"Copied. Press {paste} to paste",
-                         "This app runs as administrator, so Windows blocks typing into it", duration=5)
-            return True
-        if result == InsertResult.NO_PERMISSION:
-            self.ui.show("error", f"Copied. Press {paste} to paste", "Allow Parrot to type for you in Settings",
-                         duration=6)
-            self.ui.need_permission("accessibility", "Parrot needs Accessibility access to type into your apps.")
-            return True
-        if result == InsertResult.UNCONFIRMED:
-            self.ui.show("error", f"Press {paste} to paste", "I couldn't confirm the text landed, so it's copied",
-                         duration=6)
-            return True
-        if result == InsertResult.FAILED:
-            self.ui.show("error", "Couldn't type into the app", f"The text is copied. Press {paste}", duration=5)
-            return True
-        return False
 
     def _finish_dictation(self, target, persona, raw, text, spoken_s, released, stt_ms, polish_ms, how,
                           result=InsertResult.OK) -> None:

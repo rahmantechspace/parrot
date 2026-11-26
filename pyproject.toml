@@ -65,19 +65,11 @@ markers = [
 ]
 
 [tool.mypy]
-# Where the interfaces live: the AI layer, the pure logic, the log and the history. Run with `mypy`.
+# The AI layer, the controller and its logic, storage and the log. Run with `mypy`.
 files = ["src/parrot/backend/ai", "src/parrot/backend/core", "src/parrot/logs.py", "src/parrot/backend/storage"]
 python_version = "3.11"
 ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-# The controller is one class put together from four parts that share its state; the checker cannot see that
-# state from inside a part. Left out until the shared state is declared in one typed place (CHECKLIST.md, 7).
-module = [
-    "parrot.backend.core.controller", "parrot.backend.core.session", "parrot.backend.core.dictation",
-    "parrot.backend.core.commands", "parrot.backend.core.answers",
-]
-ignore_errors = true
+check_untyped_defs = true           # also inside functions that carry no annotations
 
 [tool.ruff]
 line-length = 120

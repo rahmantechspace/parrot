@@ -13,11 +13,11 @@ import time
 
 from parrot import logs
 from parrot.backend.ai import STT
-from parrot.backend.core import cleanup, dictionary, lang, workplace
+from parrot.backend.core import cleanup, dictionary, lang
+from parrot.backend.core.dictation import Dictation
 from parrot.backend.integrations import sheets
 from parrot.backend.platform.base import InsertResult
-from parrot.backend.platform.hotkeys import format_combo
-from parrot.backend.voice.stt.audio import SAMPLE_RATE, has_speech, play_cue
+from parrot.backend.voice.stt.audio import SAMPLE_RATE, has_speech
 from parrot.backend.voice.stt.pipeline import LiveSession
 
 log = logging.getLogger(__name__)
@@ -31,27 +31,13 @@ WAKE_MIN_VOICED_S = 0.4
 SHEET_PAUSE_S = 2.5            # spreadsheets: people stop to think mid-request
 
 
-class Recording:
+class Recording(Dictation):
     """Mixed into `Controller`, which owns the state used here (`rec`, `recorder`, `hotkeys`, `ui`, `wake`)."""
 
     def _on_wake(self) -> None:
         if not self.enabled or self.rec is not None:
             return
         self._events.submit(lambda: self.begin_recording("dictate", style="toggle", wake=True))
-
-    def _wake_pause(self) -> None:
-        if self.wake is not None:
-            try:
-                self.wake.pause()
-            except Exception:
-                log.debug("wake word: pause failed", exc_info=True)
-
-    def _wake_resume(self) -> None:
-        if self.wake is not None and self.rec is None and not self.speaking:
-            try:
-                self.wake.resume()
-            except Exception:
-                log.debug("wake word: resume failed", exc_info=True)
 
     # ================================================================== shortcuts
     def _on_key_down(self, name: str) -> None:
@@ -129,6 +115,15 @@ class Recording:
     @property
     def listening(self) -> bool:
         return self.rec is not None
+
+    def follow_up_from_card(self, new_session: bool) -> None:
+        """The answer card's microphone button: record a follow-up question (or a fresh one)."""
+        def run():
+            if new_session:
+                self.assistant.reset()
+            self.follow_up_next = True
+            self.begin_recording("command", style="toggle")
+        self._events.submit(run)
 
     def begin_recording(self, mode: str, style: str, wake: bool = False) -> bool:
         """style: pending (shortcut; becomes hold/toggle), toggle (hands-free), manual (parrot press-and-hold)."""
@@ -266,31 +261,12 @@ class Recording:
         self._events.submit(lambda: self.begin_recording(mode, style="toggle"))
 
     # ================================================================== sounds
-    def sound_style(self) -> str:
-        style = self.settings.get("sound_style")
-        return style if style in ("chirps", "classic", "soft", "off") else "chirps"
-
-    def _cue(self, name: str, preview: str | None = None) -> None:
-        style = preview or self.sound_style()
-        if style == "off":
-            return
-        if not preview:
-            try:
-                if self.platform.mic_busy_elsewhere():
-                    return                       # in a call: stay quiet
-            except Exception:
-                log.debug("could not tell whether the microphone is in use elsewhere", exc_info=True)
-        play_cue(name, style=style)
-
     def preview_sound(self, style: str) -> None:
         def run():
             self._cue("start", preview=style)
             time.sleep(0.6)
             self._cue("done" if style != "classic" else "stop", preview=style)
         threading.Thread(target=run, daemon=True).start()
-
-    def _hotkey_label(self, name: str = "dictate") -> str:
-        return format_combo(self.hotkey_combo(name))
 
     def _listening_text(self, mode: str):
         app = self.target.label if self.target.process else "your app"
@@ -323,9 +299,9 @@ class Recording:
         hint, codes = self._stt_hint(self.target), lang.spoken_languages(self.settings)
         with logs.session(sid):                      # its threads log as part of this session
             self.live_session = LiveSession(
-                lambda wav, h=hint, c=codes: self.router.transcribe(wav, h, c),
-                on_update=lambda text, s=sid: self._on_live_text(s, text),
-                on_ordered_segment=lambda i, t, typed=typed: self._on_live_segment(typed, t))
+                lambda wav: self.router.transcribe(wav, hint, codes),
+                on_update=lambda text: self._on_live_text(sid, text),
+                on_ordered_segment=lambda i, t: self._on_live_segment(typed, t))
         self.live_session.typed = typed
         try:
             self.recorder.start(on_block=self.live_session.feed)
@@ -365,10 +341,6 @@ class Recording:
             self.caret_at_start = caret or self.caret_at_start
             if field is not None or "browser" not in getattr(target, "categories", ()):
                 return
-
-    def _live_typing(self) -> bool:
-        return (self.hands_free and self.mode == "dictate" and self.settings.get("live_typing", False)
-                and workplace.tier(self.target) is None)
 
     def _on_live_text(self, sid, text: str) -> None:
         if sid == self.session or self.processing_sid == sid:

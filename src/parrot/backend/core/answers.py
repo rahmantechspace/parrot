@@ -13,13 +13,14 @@ import threading
 import time
 
 from parrot.apps import AppContext
-from parrot.backend.ai import COMMAND, VISION, AIRouter
+from parrot.backend.ai import VISION
 from parrot.backend.core import lang
 from parrot.backend.core.assistant import (
     NEED_SELECTION,
     plain_text,
     presentable,
 )
+from parrot.backend.core.state import Shared
 from parrot.backend.prompts.answers import screen_system_prompt
 from parrot.backend.vision.imaging import encode_jpeg
 
@@ -28,18 +29,7 @@ log = logging.getLogger(__name__)
 ANSWER_REFRESH_S = 0.05        # an answer being written is redrawn at most this often (20 times a second)
 
 
-class AssistantAI:
-    """Adapter so the ported AssistantSession/classify_command (which call ai.chat(model, system, user, ...))
-    run through the router's command chain."""
-
-    def __init__(self, router: AIRouter):
-        self.router = router
-
-    def chat(self, model, system, user, max_tokens=700, timeout=30.0, on_text=None):
-        return self.router.chat(COMMAND, system, user, max_tokens=max_tokens, timeout=timeout, on_text=on_text)
-
-
-class Answers:
+class Answers(Shared):
     """Mixed into `Controller`, which owns the state used here (`assistant`, `router`, `ui`, `_speaker`)."""
 
     def _provider_stepped_in(self, job: str, wanted, error: Exception, used) -> None:
@@ -111,7 +101,7 @@ class Answers:
         try:
             if image is not None and self.router.can(VISION):
                 from parrot.backend.core.assistant import _question_language
-                answer = self.router.chat(VISION, screen_system_prompt(app, selection, _question_language(question)),
+                answer = self.router.chat(VISION, screen_system_prompt(app, selection, _question_language(question) or ""),
                                           question,
                                           max_tokens=900, timeout=60, image=encode_jpeg(image),
                                           history=self.assistant.messages if follow_up else None,
@@ -153,14 +143,6 @@ class Answers:
             if not self._insert_problem(self.platform.insert_text(safe, restore=self._restore(), ctx=target)):
                 self.ui.show("done", "Inserted", f"{len(safe.split())} words", duration=1.6)
         threading.Thread(target=run, daemon=True).start()
-
-    def follow_up_from_card(self, new_session: bool) -> None:
-        def run():
-            if new_session:
-                self.assistant.reset()
-            self.follow_up_next = True
-            self.begin_recording("command", style="toggle")
-        self._events.submit(run)
 
     # ================================================================== read aloud
     def speaker(self):

@@ -16,7 +16,7 @@ def apply_replacements(text, replacements):
             pattern = re.escape(src)
         else:
             pattern = _B1 + re.escape(src) + _B2
-        text = re.sub(pattern, lambda m, dst=dst: dst, text, flags=re.IGNORECASE)
+        text = re.sub(pattern, dst.replace("\\", r"\\"), text, flags=re.IGNORECASE)   # typed as written
     return text
 
 

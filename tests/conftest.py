@@ -75,7 +75,7 @@ def ctrl(tmp_path, monkeypatch):
     from parrot import config
     from parrot.backend.core import controller as core
     from parrot.backend.core import rules as app_rules
-    from parrot.backend.core import session
+    from parrot.backend.core import state
     paths = config.Paths(tmp_path)
     settings, personas, memory, history = config.load_all(paths)
     settings.data["onboarded"] = True
@@ -86,5 +86,5 @@ def ctrl(tmp_path, monkeypatch):
     c.rules = app_rules.AppRules(tmp_path / "rules.json")
     c.plat = plat
     c.cues = []
-    monkeypatch.setattr(session, "play_cue", lambda name, style="": c.cues.append(name))
+    monkeypatch.setattr(state, "play_cue", lambda name, style="": c.cues.append(name))
     return c

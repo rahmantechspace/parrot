@@ -122,7 +122,7 @@ class UsageTracker:
         self._dirty = False
         self._save_timer: threading.Timer | None = None
         self.data = self._load()
-        self.on_alert = None          # callable(level, message) - set by the app
+        self.on_alert: Callable[[str, str], None] | None = None     # (level, message), set by the app
 
     # ------------------------------------------------------------------ storage
     def _load(self) -> dict:

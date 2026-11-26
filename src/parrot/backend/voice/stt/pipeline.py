@@ -219,6 +219,7 @@ class LiveSession:
         self._deliver_lock = threading.Lock()
         self._next_ordered = 0
         self._cancelled = False
+        self.typed: list[str] = []     # pieces already typed while the user speaks (the controller fills it)
         self._loudest = 0.0            # loudest phrase so far = the user's own voice
         self._accepted_voice = 0.0     # when the last phrase accepted as real speech ended
         self._worker = threading.Thread(target=logs.carry(self._run), name="vad", daemon=True)

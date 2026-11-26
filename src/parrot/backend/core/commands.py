@@ -15,10 +15,11 @@ import uuid
 from parrot.apps import EMPTY, AppContext, is_chat
 from parrot.backend.ai import COMMAND, POLISH, AIError
 from parrot.backend.core import actions, cleanup, dictionary, lang, launcher, quick, workplace
-from parrot.backend.core.answers import AssistantAI
+from parrot.backend.core.answers import Answers
 from parrot.backend.core.assistant import (
     classify_command,
 )
+from parrot.backend.core.state import AssistantAI
 from parrot.backend.integrations import sheets
 from parrot.backend.prompts.answers import SUMMARY_SYSTEM
 from parrot.backend.prompts.commands import REMEMBER_PROMPT, REWRITE_SYSTEM, command_prompt
@@ -29,7 +30,7 @@ from parrot.logs import said
 log = logging.getLogger(__name__)
 
 
-class Commands:
+class Commands(Answers):
     """Mixed into `Controller`, which owns the state used here (`router`, `platform`, `memory`, `ui`)."""
 
     def _run_command(self, instruction: str, persona, target: AppContext, spoken_s, released) -> None:
@@ -106,9 +107,10 @@ class Commands:
         result = dictionary.apply_replacements(cleanup.no_dashes(result), mem.get("replacements"))
         if not result:
             raise AIError("The AI returned an empty answer.")
-        result = self._work_safe(result, target)
-        if result is None:
+        safe = self._work_safe(result, target)
+        if safe is None:
             return
+        result = safe
         outcome = self.platform.insert_text(result, restore=self._restore(), ctx=target)
         self._record("command", app, persona, instruction, result, spoken_s, len(result.split()), before=selected,
                      total_ms=int((time.perf_counter() - released) * 1000))
@@ -301,10 +303,11 @@ class Commands:
         if result.strip() == selected.strip():                 # already fine: leave the text alone and say so
             self.ui.show("info", "Nothing to change", f"“{act.label}” left your text as it was", duration=2.5)
             return
-        result = self._work_safe(dictionary.apply_replacements(cleanup.no_dashes(result),
-                                                           self.memory.data.get("replacements")), target)
-        if not result:
+        safe = self._work_safe(dictionary.apply_replacements(cleanup.no_dashes(result),
+                                                         self.memory.data.get("replacements")), target)
+        if not safe:
             return
+        result = safe
         outcome = self.platform.insert_text(result, restore=self._restore(), ctx=target)
         self._record("command", target.label, None, act.label, result, 0, len(result.split()), before=selected)
         if not self._insert_problem(outcome):
