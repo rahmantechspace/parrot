@@ -35,7 +35,7 @@ log = logging.getLogger(__name__)
 
 
 class Dictation(Commands):
-    """Mixed into `Controller`, which owns the state used here (`router`, `platform`, `memory`, `history`, `ui`)."""
+    """From audio to typed text. Builds on `Commands`: what was said may be an instruction."""
 
 
     # ================================================================== processing

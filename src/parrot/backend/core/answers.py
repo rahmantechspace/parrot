@@ -30,7 +30,7 @@ ANSWER_REFRESH_S = 0.05        # an answer being written is redrawn at most this
 
 
 class Answers(Shared):
-    """Mixed into `Controller`, which owns the state used here (`assistant`, `router`, `ui`, `_speaker`)."""
+    """Questions and read-aloud. Builds on `Shared` (state.py)."""
 
     def _provider_stepped_in(self, job: str, wanted, error: Exception, used) -> None:
         """The provider you chose couldn't do a job and another one did it: say so (once per reason per hour),

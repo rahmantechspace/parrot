@@ -32,7 +32,7 @@ SHEET_PAUSE_S = 2.5            # spreadsheets: people stop to think mid-request
 
 
 class Recording(Dictation):
-    """Mixed into `Controller`, which owns the state used here (`rec`, `recorder`, `hotkeys`, `ui`, `wake`)."""
+    """A recording, from the shortcut to the hand-over. Builds on `Dictation`, which takes the finished audio."""
 
     def _on_wake(self) -> None:
         if not self.enabled or self.rec is not None:

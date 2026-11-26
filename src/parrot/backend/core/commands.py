@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 
 
 class Commands(Answers):
-    """Mixed into `Controller`, which owns the state used here (`router`, `platform`, `memory`, `ui`)."""
+    """Spoken instructions. Builds on `Answers`: an instruction that is a question becomes an answer."""
 
     def _run_command(self, instruction: str, persona, target: AppContext, spoken_s, released) -> None:
         mem = self.memory.data

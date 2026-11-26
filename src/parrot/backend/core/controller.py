@@ -1,13 +1,13 @@
-"""The controller: the one object behind the interface. It owns the state (settings, the AI router, the
-recorder, the platform, the current recording) and is put together from four parts, one per job:
+"""The controller: the one object behind the interface, created once by `app.py`.
 
-    session.py     Recording   a recording starts, is watched and ends (shortcuts, hands-free, "Hey Parrot")
-    dictation.py   Dictation   the audio becomes a transcript, is routed, cleaned up and typed
-    commands.py    Commands    instructions: rewrite, launch, spreadsheets, voice keys, quick actions, files
+It is built in layers, each in its own file, each using only the ones before it:
+
+    state.py       Shared      the state, typed in one place, and the helpers every part uses
     answers.py     Answers     questions: the answer card, follow-ups, read-aloud
-
-This file keeps what they share: construction, start and shutdown, shortcut registration, the wake word
-switch, the writing style for an app, and the history entry.
+    commands.py    Commands    instructions: rewrite, launch, spreadsheets, voice keys, quick actions, files
+    dictation.py   Dictation   the audio becomes a transcript, is routed, cleaned up and typed
+    session.py     Recording   a recording starts, is watched and ends (shortcuts, hands-free, "Hey Parrot")
+    controller.py  Controller  start and shutdown, shortcut registration, settings, the wake word switch
 
 Threading: shortcut and wake-word callbacks are handed to one ordered worker; each finished recording is
 processed on its own thread under `job_lock`. The UI is only touched through `self.ui` (a thread-safe bridge

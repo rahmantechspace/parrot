@@ -39,7 +39,7 @@ mean one clean-up request per phrase, and Parrot must not push its users' AI cos
 | 6 | Move the `PARROT_DEBUG` self-test commands out of `app.py` | done |
 | 7 | A type checker on `backend/ai/` and `backend/core/` | done (controller files left out, see section 7) |
 | 8 | Record the macOS build and start check after the restructure | done |
-| 9 | Streamed answers seen live on one real question | measured on real services (see "Live check" below); the card on screen still waits for Rahman |
+| 9 | Streamed answers seen live on one real question | done 27 Nov: first words after 1.1 s, the card seen on screen |
 | 10 | Installer tried on a real Windows PC | waits for Rahman |
 | 11 | GitHub: two-factor sign-in on, signing key added | waits for Rahman |
 | 12 | Merge `restructure` into `main` | waits for Rahman |
@@ -77,20 +77,28 @@ Faults found and fixed:
 
 Still open from this check:
 
-- [ ] Seen with test stand-ins only: typing into real apps, the card and the parrot on screen, the microphone.
+- [x] Seen in the real app (27 Nov, the built app, TextEdit): two dictations cleaned up and typed through
+      Accessibility (fillers gone, "Friday, no wait, Thursday" resolved, Hinglish translated as set); a question
+      answered on the card (first words 1.1 s, whole answer 2.5 s) and read aloud; seeds and a bug taken.
+- [x] Found there and fixed: with a second display arranged above the laptop, the answer card opened on that
+      display while the parrot was at its notch nest. It now hangs under the notch.
+- [ ] Still not exercised: the microphone itself (the tests feed a transcript or recorded audio), and the
+      parrot peeking from the notch can show on the bottom edge of a display arranged above.
 - [x] Grok, five tiny requests (a tenth of a cent): the model list holds every default name Parrot uses
       (`grok-4.20-0309-non-reasoning`, `grok-4.3`, `grok-voice-transcribe-2.0`, `grok-tts`); clean-up 1.4 s,
       a one-line answer 4.0 s on `grok-4.3`, a 4.5 s Hinglish phrase to text 0.7 s, one spoken sentence 0.7 s.
 - [ ] Grok: the full 18 checks were not run (small budget on that key), and `grok-4.3` was slow for a
       one-line answer; `grok-4-fast-non-reasoning`, last in the suggestions, is no longer in xAI's list.
-- [ ] Synthetic Telugu audio: a last short word was cut off as its own phrase and misheard ("T-Brand"); the
-      clean-up repaired it. Check with a real voice whether short last words are cut off.
-- [ ] `dev/Parrot Dev.app` is missing from this tree (see `scripts/make_dev_app.py`); once rebuilt it needs
-      Microphone and Accessibility granted again.
+- [x] A long phrase was cut at the first 30 ms dip after six seconds, which can be inside a word. It is now
+      cut only at a gap of 90 ms or more (27 Nov).
+- [ ] A short last word after such a cut is still its own phrase and can be misheard without the words before
+      it (the synthetic Telugu sample has a real gap there). The clean-up repaired it in the test.
+- [x] `dev/Parrot Dev.app` rebuilt (27 Nov). It needs Microphone and Accessibility granted once; until then
+      the built app in `dist/` (which has them) is used for live checks.
 
 ## 1. Before every commit
 
-- [ ] `.venv/bin/python -m pytest` passes (930 tests, about 25 s, no network, nothing typed or spoken for real)
+- [ ] `.venv/bin/python -m pytest` passes (932 tests, about 25 s, no network, nothing typed or spoken for real)
 - [ ] `.venv/bin/ruff check` reports nothing (whole tree: `src`, `tests`, `scripts`)
 - [ ] `.venv/bin/mypy` reports nothing
 - [ ] A behaviour change was also seen live in `dev/Parrot Dev.app` (see `STATUS.md`, "Live testing")
@@ -109,9 +117,8 @@ one provider class (`openai_compat`, `xai`, `gemini`, `anthropic_provider`, `loc
 - [x] Optional request settings a model rejects are dropped and remembered (`backend/ai/models/adapt.py`), with no test requests
 - [x] Answers are streamed: the card shows the first words while the rest is written (all three provider kinds)
 - [x] OpenAI defaults moved off the models being switched off (see section 6)
-- [ ] **Streamed answers seen live** on OpenAI and on Gemini. Check: ask Parrot a question, watch the card fill
-      in, and find `answer: first words NNNms after release` in the log. Written against the documented
-      formats and tested on recorded-shape streams; not yet run against the real services.
+- [x] **Streamed answers seen live** on OpenAI (179 pieces, first words 1.1 s) and on Gemini (8 pieces in one
+      burst) through the real pipeline, and on the card in the real app on OpenAI (26 and 27 Nov).
 - [ ] **Grok speech seen live** (`backend/ai/providers/xai.py`: `/v1/stt`, `/v1/tts`). Check: connect an xAI key, set it as the
       default provider, dictate one sentence and have one answer read aloud. Built from xAI's documentation;
       no xAI key on the development Mac.
@@ -208,8 +215,8 @@ Dates from the providers' own deprecation pages, read on 26 Nov 2026. Re-read th
 - [x] The controller is split by job: `controller.py` (220 lines: shared state, start and stop), `session.py`
       (a recording), `dictation.py` (transcript to typed text), `commands.py`, `answers.py`. The parts are
       mixed into one `Controller` class, so behaviour and the tests are unchanged.
-- [ ] `backend/core/dictation.py` is still 630 lines: routing (what was meant) and learning from corrections
-      could each be their own file.
+- [ ] `backend/core/dictation.py` is 550 lines after the shared helpers moved out; learning from corrections
+      could still be its own file. `sheets.py` and `frontend/parrot/desktop.py` are about 800 lines each.
 - [x] One module per feature (27 Nov): `engine.py`, which held six unrelated things, is split into `cleanup`,
       `dictionary`, `styles`, `voice/stt/hygiene` and the prompts.
 - [x] Every instruction to an AI model is in `backend/prompts/`, one file per job (27 Nov)
@@ -224,7 +231,8 @@ Dates from the providers' own deprecation pages, read on 26 Nov 2026. Re-read th
       a test that paints every frame.
 - [ ] Usage totals and the model list are still JSON files rewritten whole; move them to tables only if they
       ever grow or need searching.
-- [ ] Test-only helpers still in the code: `actions.last_insertion`, `lang.question_mark`, `lang.is_romanized`.
+- [x] Removed (27 Nov): the "last insertion" state, which was written after every dictation and read by
+      nothing, and two language helpers only tests called.
 - [x] Saving and listing history stay at a few milliseconds with 50,000 entries (tested)
 - [x] The `PARROT_DEBUG` self-test commands live in `debug.py`, loaded only when asked for; `app.py` is the Qt
       application alone
@@ -232,8 +240,10 @@ Dates from the providers' own deprecation pages, read on 26 Nov 2026. Re-read th
       on the same line why silence is right (hot OS probes, audio threads). Enforced by a test.
 - [x] `mypy` runs clean on `backend/ai/`, the pure logic in `backend/core/`, `logs.py` and `backend/storage/`
       (configured in `pyproject.toml`, run in CI)
-- [ ] The five controller files are left out of the type check: the parts share the controller's state, which
-      the checker cannot see. Declare that state in one typed place, then remove the override in `pyproject.toml`.
+- [x] The controller is fully type-checked, function bodies included (27 Nov). Its shared state and helpers
+      are declared once in `core/state.py`, and the parts build on one another in one direction:
+      shared, answers, commands, dictation, session, controller. 362 complaints came down to 18 real ones,
+      all fixed.
 
 ## 8. Release
 
