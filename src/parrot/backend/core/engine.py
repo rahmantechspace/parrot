@@ -406,7 +406,10 @@ def polish_prompt(persona, memory, settings, app_name, language=None):
         lines.append("- Keep the speaker's words verbatim, including fillers.")
     out_lang = settings.get("output_language") or "Same as spoken"
     if out_lang != "Same as spoken":
-        lines.append(f"- Write the final text in {out_lang} (translate if the user spoke another language).")
+        lines.append(f"- OUTPUT LANGUAGE: write the final text in {out_lang}. If the user spoke another language, or "
+                     "a mix of languages, translate all of it, also when the transcript is that language written "
+                     "in Latin letters (e.g. Hindi typed as 'kal subah meeting hai'). Here this overrides 'keep "
+                     "the user's wording': keep the meaning and the tone, not the original words.")
     else:
         lines.append("- LANGUAGE: keep the language the user spoke - NEVER translate (not into English either). "
                      "Write it in that language's native script and spelling (Hindi: Devanagari; Telugu: "
@@ -446,6 +449,10 @@ def polish_prompt(persona, memory, settings, app_name, language=None):
         lines.append(f"STYLE ({persona.get('name')}): {persona.get('instructions', '')}")
     else:
         lines.append("STYLE: Clean, natural, well-punctuated text.")
+    if out_lang != "Same as spoken":                    # said again last: small models follow the end of a prompt
+        lines.append(f"TRANSLATE: the user wants everything in {out_lang}. Return only the {out_lang} translation "
+                     f"of the transcript, with every rule above applied; no word may stay in another language "
+                     "except names.")
     return "\n".join(lines)
 
 

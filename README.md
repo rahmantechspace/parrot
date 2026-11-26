@@ -14,7 +14,8 @@ Azure OpenAI, any OpenAI-compatible server, or fully **offline** (Whisper + Olla
 - **Works everywhere** — types into any app with the system's own paste (and Accessibility on macOS), never a
   keyboard hook. Your clipboard is restored afterwards.
 - **Fast** — phrases are transcribed while you talk; cleanup races the two best models; short phrases skip
-  the AI. Usually 0.5–2 s from pause to text.
+  the AI. About a second for a short phrase; a few seconds when the text needs clean-up or translation, depending
+  on your provider.
 - **Styles per app** — Email, Messaging, Developer, Notes & Docs, AI prompting… matched by app *and* browser
   tab; all editable. Work apps are kept professional automatically.
 - **Any language in, any language out** — mixed speech (Hinglish, Tenglish…) is kept as spoken.

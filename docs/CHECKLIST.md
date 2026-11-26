@@ -39,15 +39,54 @@ mean one clean-up request per phrase, and Parrot must not push its users' AI cos
 | 6 | Move the `PARROT_DEBUG` self-test commands out of `app.py` | done |
 | 7 | A type checker on `backend/ai/` and `backend/core/` | done (controller files left out, see section 7) |
 | 8 | Record the macOS build and start check after the restructure | done |
-| 9 | Streamed answers seen live on one real question | waits for Rahman |
+| 9 | Streamed answers seen live on one real question | measured on real services (see "Live check" below); the card on screen still waits for Rahman |
 | 10 | Installer tried on a real Windows PC | waits for Rahman |
 | 11 | GitHub: two-factor sign-in on, signing key added | waits for Rahman |
 | 12 | Merge `restructure` into `main` | waits for Rahman |
 | 13 | Grok's writing models: the default names were no longer on xAI's model page (found while doing 2) | done |
+| 14 | Another connected cloud voice may step in for a failing one; a short notice says "Voice is now via …" | done `f6caa24` |
+| 15 | Live check of the whole pipeline on Gemini, then OpenAI, in English, Hindi, Telugu and mixed speech | done, three faults found and fixed (below) |
+
+### Live check, 26 Nov 2026
+
+The real controller and router, real requests, audio made with the Mac's own voices, typing and screen replaced
+by test stand-ins. 18 checks per provider: speech in (four languages), dictation, editing a selection, questions
+and a follow-up, a question about a picture, a quick action, voice out (three languages); plus one long answer
+and one read-aloud through the speakers. All passed on both providers. About 90 requests, about 3 US cents.
+
+| Measured (one run each, so only a rough guide) | Gemini | OpenAI |
+|---|---|---|
+| One phrase of 3 to 6 s to text | 1.4 to 4.4 s | 0.7 to 1.4 s |
+| Clean-up of a dictation | 1.6 to 8 s | 1.6 to 2.6 s |
+| Short English phrase, pause to text (no clean-up needed) | n/a | 0.75 s |
+| Question, first words on the card | 0.8 to 1.0 s | 1.1 s |
+| Long answer (140 words) | 8 pieces, arrived in one burst | 179 pieces, first after 1.1 s, done at 3.4 s |
+| Voice, one sentence | 2.4 to 3.2 s | 1.1 to 1.5 s |
+
+Gemini was under load that day: `gemini-flash-latest` answered "busy (503)" every time and small requests took
+seconds. The times are Google's, measured at the HTTP request; Parrot adds a few milliseconds.
+
+Faults found and fixed:
+
+- [x] A second model that hung was waited for: an edit took 33 s (first Gemini model "busy" after 4 s, the
+      second silent for 25 s). Now every step of the fail-over is overtaken when it says nothing; the same
+      case took 2.8 s afterwards.
+- [x] "Write my text in: English" was obeyed by one provider and ignored by the other, because the prompt said
+      both "translate" and "do not translate" for Hindi, Telugu and Tamil. A chosen language now always wins.
+- [x] A short phrase in another language skipped the AI and so was never translated.
+
+Still open from this check:
+
+- [ ] Seen with test stand-ins only: typing into real apps, the card and the parrot on screen, the microphone.
+- [ ] Grok: no key on this Mac, so nothing of Grok was run.
+- [ ] Synthetic Telugu audio: a last short word was cut off as its own phrase and misheard ("T-Brand"); the
+      clean-up repaired it. Check with a real voice whether short last words are cut off.
+- [ ] `dev/Parrot Dev.app` is missing from this tree (see `scripts/make_dev_app.py`); once rebuilt it needs
+      Microphone and Accessibility granted again.
 
 ## 1. Before every commit
 
-- [ ] `.venv/bin/python -m pytest` passes (916 tests, about 25 s, no network, nothing typed or spoken for real)
+- [ ] `.venv/bin/python -m pytest` passes (918 tests, about 25 s, no network, nothing typed or spoken for real)
 - [ ] `.venv/bin/ruff check` reports nothing (whole tree: `src`, `tests`, `scripts`)
 - [ ] `.venv/bin/mypy` reports nothing
 - [ ] A behaviour change was also seen live in `dev/Parrot Dev.app` (see `STATUS.md`, "Live testing")

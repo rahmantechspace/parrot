@@ -352,7 +352,7 @@ def test_a_chosen_output_language_is_never_overruled(ctrl, monkeypatch):
         monkeypatch.setattr(ctrl, "_transcript", lambda s, live, said=said: (said, 1))
         ctrl._process_inner(np.zeros(16000, dtype=np.int16), "dictate", app("notepad.exe"), None, time.perf_counter())
         system = [c for c in ctrl.router.calls if c[0] == "polish"][0][1]             # the AI is asked every time
-        assert "Write the final text in English" in system
+        assert "write the final text in English" in system
         assert "CODE-SWITCHING" not in system and "Do not translate" not in system
     ctrl.router.calls.clear()                                    # already in that language: short phrases stay quick
     monkeypatch.setattr(ctrl, "_transcript", lambda s, live: ("sounds good", 1))

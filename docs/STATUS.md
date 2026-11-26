@@ -8,7 +8,7 @@ Qt UI.
 ## Where we are
 
 **Phase 5 of 5: hardening and shipping (~88% of the whole build).** The app builds, installs and runs on macOS;
-916 automated tests pass. GitHub Actions (CI and releases) are started by hand. What is left before a public
+918 automated tests pass. GitHub Actions (CI and releases) are started by hand. What is left before a public
 release is tracked in [`CHECKLIST.md`](CHECKLIST.md).
 
 **Latest (26 Nov), on the `restructure` branch:** a full audit of the AI pipeline, voice in and out,
@@ -30,7 +30,8 @@ logs and release setup.
 - **Checks:** `mypy` runs clean on the AI layer and the pure logic; no handler swallows a failure silently;
   prices for the current OpenAI, Gemini and Grok models are in the Usage page's list.
 - **Tracing a problem:** each log line carries its session number; see [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md).
-- **Not yet seen live:** streamed answers and Grok speech (no test requests were made). **Not built:** live
+- **Checked against the real services on 26 Nov** (Gemini and OpenAI, four languages; `CHECKLIST.md`, "Live
+  check"). **Not yet seen live:** Grok, and the card on screen while an answer streams. **Not built:** live
   transcription sessions and streamed voices (decided against for now: they would raise users' AI costs). See
   the checklist, sections 3 and 4.
 
@@ -78,7 +79,7 @@ focused field). Never enabled in normal runs. Tests cannot post real key events 
 ```bash
 cd parrot
 .venv/bin/python -m parrot              # run from source
-.venv/bin/python -m pytest              # 916 tests, ~25 s, silent, no network
+.venv/bin/python -m pytest              # 918 tests, ~25 s, silent, no network
 .venv/bin/python scripts/build.py       # tests -> dist/Parrot.app + dist/Parrot-2.0.0.dmg (on Windows: installer)
 ```
 
@@ -146,7 +147,7 @@ cd parrot
       bug hunts when you're away, perch nest on Windows / notch-less Macs; every one has a switch in Settings
 
 ### Ship
-- [x] 916 tests (logic, controller on fakes, UI offscreen in light + dark)
+- [x] 918 tests (logic, controller on fakes, UI offscreen in light + dark)
 - [x] PyInstaller builds: `Parrot.app` (147 MB) + `.dmg` (74 MB) verified locally; Windows installer (Inno Setup)
 - [x] GitHub Actions: CI on macOS + Windows and release builds, both started by hand only (no automatic runs)
 - [ ] Code signing / notarization (needs Apple Developer ID and a Windows certificate; hooks are ready)

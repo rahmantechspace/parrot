@@ -245,7 +245,7 @@ def test_polish_prompt_language_rules():
     assert "Tenglish" in te and "కాదు, ఆగు" in te and "CODE-SWITCHING" in te
     assert "Tanglish" in engine.polish_prompt(None, {}, {}, "x", language="ta")
     fixed = engine.polish_prompt(None, {}, {"output_language": "German"}, "x", language="es")
-    assert "Write the final text in German" in fixed and "NEVER translate" not in fixed
+    assert "write the final text in German" in fixed and "NEVER translate" not in fixed
 
 
 # --------------------------------------------------------------------------- classification
