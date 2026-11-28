@@ -515,6 +515,38 @@ def test_parrot_hunts_a_bug_and_carries_it_home(qapp, ctrl, monkeypatch):
     assert life.in_nest and life.carrying is None             # carried it home into the nest
 
 
+def test_without_a_nest_the_parrot_pecks_its_catch_down_at_the_perch(qapp, ctrl, monkeypatch):
+    """No notch nest: it carries the bug back to its perch and eats it there, bending down for it like for any
+    other bite, in both looks. The bug stays in the beak until the head is down."""
+    from parrot.frontend.parrot.desktop import DesktopParrot
+    monkeypatch.setattr(ctrl.platform, "idle_seconds", lambda: 3.0, raising=False)
+    for style in ("classic", "vector"):
+        ctrl.settings.set("parrot_style", style)
+        bird = DesktopParrot(_App(ctrl))
+        bird.show()
+        for _ in range(400):                                  # (the art is loaded off the main thread)
+            if bird.bird is not None or bird.rig is not None:
+                break
+            _run(bird, 0.02)
+        life = bird.life
+        assert not life.nest_mode
+        bird.place_at(bird.home + QPoint(-300, 200))          # away from the perch, a bug in its beak
+        life.carrying = "ladybird"
+        life.fly_home()
+        bent = False
+        for _ in range(300):
+            _run(bird, 0.02, paint=True)
+            if life._peck is not None and life.carrying:
+                tilt, _dip = life.peck_tilt(time.time())
+                bent = bent or ((bird.bird.pose_now == "peck") if bird.rig is None else abs(tilt) > 1.0)
+            if life._eat_at is None and not life.going_home:
+                break
+        assert bent and life.carrying is None and life.face is None, style
+        assert bird.pos() == bird.home
+        bird._timer.stop()
+        bird.hide()
+
+
 # Notch sizes (points) across MacBook models and display scalings: (screen width, notch width, notch height)
 NOTCHES = {
     "Air 13 in": (1470, 180, 32),

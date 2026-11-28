@@ -50,7 +50,8 @@ class Life:
         self._last_activity = self.rng.choice(("seeds", "bug"))
         self.bug = None                         # the critter.Bug being hunted
         self.carrying: str | None = None     # kind of bug in the beak, on the way home
-        self._pending = None                    # (time, "seed"|"bug", dir): the beak reaches the ground
+        self._pending = None                    # (time, "seed"|"bug"|"perch", dir): the beak reaches the ground
+        self._eat_at: float | None = None       # no nest: back at the perch with a catch, it pecks it down then
         self.face: int | None = None         # forced facing while foraging (+1 right, -1 left)
         self._forage_t0 = 0.0
         self._last_forage = -FORAGE_GAP_S
@@ -193,9 +194,8 @@ class Life:
             self.enter_nest()
         elif self.going_home:
             self.going_home = False
-            if self.carrying:                              # no nest: eats it at its perch
-                self.p.crumbs(self._feet() + QPointF(self._reach(self.face or 1), -6))
-                self.carrying = None
+            if self.carrying:                              # no nest: eats it at its perch, once it has landed
+                self._eat_at = time.time() + 0.45
 
     # ------------------------------------------------------------------ foraging & hunting
     def _ground(self):
@@ -349,11 +349,45 @@ class Life:
             self._hop_t0 = now
             self._next_act = now + (0.34 if self.activity == "bug" else self.rng.uniform(0.55, 0.9))
 
+    def _eat_step(self, now: float) -> None:
+        """At the perch with the catch in its beak: head down, the bug is gone and crumbs fall, head up."""
+        p = self.p
+        b = getattr(p, "bird", None) if getattr(p, "rig", None) is None else None
+        if b is not None:
+            b.hold_still(now, 1.0)
+        if self._pending is not None:                       # head on its way down
+            if now >= self._pending[0]:
+                d = self._pending[2]
+                self._pending = None
+                p.crumbs(self._feet() + QPointF(self._reach(d), -6))
+                self.carrying = None
+            return
+        if self.carrying is None:                           # eaten: done once the head is back up
+            if self._peck is None or now - self._peck[0] >= PECK_S:
+                self._eat_at, self.face = None, None
+            return
+        if now < self._eat_at:
+            return
+        if self.face is None:                               # peck the way it already faces
+            if b is not None:
+                self.face = 1 if b._body_dir == "right" else -1
+            else:
+                from parrot.frontend.parrot.desktop import CX
+                self.face = -1 if p.x() + CX > p.screen_rect(p.pos() + QPoint(int(CX), 0)).center().x() else 1
+        d = self.face
+        if b is not None and not b.faces("right" if d > 0 else "left"):
+            b.face("right" if d > 0 else "left")           # side on first, or the peck is drawn upright
+            return
+        self._peck_now(now, d)
+        self._pending = (now + PECK_S * 0.45, "perch", d)
+
     # ------------------------------------------------------------------ per frame
     def tick(self, now: float) -> None:
         p = self.p
         busy = p.mode != "idle"
         if busy:
+            if self._eat_at is not None:                    # called to work mid-bite: it just swallows
+                self._eat_at, self.carrying, self._pending, self._peck, self.face = None, None, None, None, None
             if self.foraging:
                 self.foraging, self.face, self._peck, self.seeds, self._pending = False, None, None, [], None
                 if self.bug is not None and not self.bug.caught:
@@ -365,6 +399,9 @@ class Life:
             return
         if self.foraging:
             self._forage_step(now)
+            return
+        if self._eat_at is not None:
+            self._eat_step(now)
             return
         if p.hover or p.menu_open or p._dragging:
             return
