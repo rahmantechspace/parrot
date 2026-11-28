@@ -394,7 +394,9 @@ def test_the_parrot_is_drawn_bending_down_for_every_seed_and_for_the_bug(qapp, c
     from parrot.frontend.parrot.desktop import DesktopParrot
     idle = {"s": 3.0}
     monkeypatch.setattr(ctrl.platform, "idle_seconds", lambda: idle["s"], raising=False)
-    for style, activity in (("classic", "seeds"), ("classic", "bug"), ("vector", "seeds")):
+    # dozing: the parrot itself has not been used for a long while (it nods off after 15 minutes), and it still
+    # goes out to feed - it has to wake up for that, or the seeds vanish under a bird that stands there asleep
+    for style, activity, dozing in (("classic", "seeds", True), ("classic", "bug", False), ("vector", "seeds", True)):
         ctrl.settings.set("parrot_style", style)
         idle["s"] = 3.0                                       # at work: it stays put while its art loads
         bird = DesktopParrot(_App(ctrl))
@@ -406,6 +408,8 @@ def test_the_parrot_is_drawn_bending_down_for_every_seed_and_for_the_bug(qapp, c
         assert bird.bird is not None or bird.rig is not None
         life = bird.life
         life._last_activity = "bug" if activity == "seeds" else "seeds"
+        if dozing:
+            bird._last_activity = time.time() - 3600
         idle["s"] = 200.0                                     # away: out it goes
         _run(bird, 0.05, paint=True)
         assert life.foraging and life.activity == activity
@@ -416,7 +420,7 @@ def test_the_parrot_is_drawn_bending_down_for_every_seed_and_for_the_bug(qapp, c
             if pecking:
                 tilt, _dip = life.peck_tilt(time.time())
                 drawn_bent = (bird.bird.pose_now == "peck") if bird.rig is None else abs(tilt) > 1.0
-                bent += drawn_bent and not was_pecking
+                bent += drawn_bent and not was_pecking and bird._bird_state != "paused"
                 pecks += not was_pecking
             else:
                 life._next_act = 0                            # no waiting between pecks
@@ -424,7 +428,7 @@ def test_the_parrot_is_drawn_bending_down_for_every_seed_and_for_the_bug(qapp, c
             if not life.foraging:
                 break
             _run(bird, 0.02, paint=True)
-        assert pecks >= 1 and bent == pecks, (style, activity, pecks, bent)
+        assert pecks >= 1 and bent == pecks, (style, activity, dozing, pecks, bent)
         bird._timer.stop()
         bird.hide()
 

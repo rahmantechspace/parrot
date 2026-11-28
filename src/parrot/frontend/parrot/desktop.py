@@ -529,6 +529,11 @@ class DesktopParrot(FloatingWindow):
         self._place(int(round(s.x)), int(round(s.y)))
 
     # ================================================================== frame
+    def _out_feeding(self) -> bool:
+        """Out after seeds or a bug, or on the way home with one: awake for that, however long it has been
+        left alone. A dozing bird is drawn asleep whatever it is doing, so its pecks would not show."""
+        return self.life.foraging or self.life.going_home or bool(self.life.carrying)
+
     def _rig_mode(self, paused: bool, level: float) -> float:
         """Drive the vector rig: state, facing and where its eyes look."""
         r = self.rig
@@ -558,7 +563,7 @@ class DesktopParrot(FloatingWindow):
             st = "happy"
         elif self.mode == "error":
             st = "confused"
-        elif time.time() - self._last_activity > SLEEP_AFTER_S and not self.hover:
+        elif time.time() - self._last_activity > SLEEP_AFTER_S and not self.hover and not self._out_feeding():
             st = "paused"
         else:
             st = "idle"
@@ -604,7 +609,7 @@ class DesktopParrot(FloatingWindow):
             st = "happy"
         elif self.mode == "error":
             st = "confused"
-        elif time.time() - self._last_activity > SLEEP_AFTER_S and not self.hover:
+        elif time.time() - self._last_activity > SLEEP_AFTER_S and not self.hover and not self._out_feeding():
             st = "paused"                     # dozing off
         else:
             st = "idle"
@@ -653,7 +658,7 @@ class DesktopParrot(FloatingWindow):
             if not self._dragging and self.flight_target is None:
                 self._tilt *= 0.86
             self.particles.step(dt)
-            lively = self.life.foraging or self.life.going_home or bool(self.life.carrying)
+            lively = self._out_feeding()
             target = 1.0 if (self.hover or self.mode != "idle" or self.menu_open or self._dragging or lively) else 0.62
             if not self.app.controller.enabled and not self.hover:
                 target = 0.5
