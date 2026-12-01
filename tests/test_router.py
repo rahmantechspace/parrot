@@ -113,12 +113,12 @@ def test_model_lists_are_remembered_between_runs(tmp_path, monkeypatch):
     from parrot.backend.ai.providers.base import ModelInfo
     monkeypatch.setenv("PARROT_DATA_DIR", str(tmp_path))
     assert model_cache.stale("openai") and model_cache.get("openai") == []
-    model_cache.save("openai", [ModelInfo("gpt-4.1", "GPT-4.1", frozenset({"polish", "command"})),
-                                ModelInfo("gpt-4o-transcribe", "", frozenset({"stt"})),
+    model_cache.save("openai", [ModelInfo("gpt-6-luna", "GPT-6 Luna", frozenset({"polish", "command"})),
+                                ModelInfo("gpt-transcribe", "", frozenset({"stt"})),
                                 ModelInfo("my-fine-tune", "", frozenset({"polish"}))])
     assert not model_cache.stale("openai")
     polish = model_cache.choices("openai", "polish")
-    assert "my-fine-tune" in polish and "gpt-4.1" in polish and "gpt-4o-transcribe" not in polish
+    assert "my-fine-tune" in polish and "gpt-6-luna" in polish and "gpt-transcribe" not in polish
     assert model_cache.choices("openai", "polish", current="typed-by-hand")[0] == "typed-by-hand"
     model_cache.forget("openai")
     assert model_cache.get("openai") == []
@@ -250,6 +250,14 @@ def test_openai_voice_models_being_switched_off_are_not_used_from_day_one(settin
     assert spec.defaults["tts"] == "gpt-realtime-2.1-mini" and spec.suggestions["tts"] == ["gpt-realtime-2.1-mini"]
     for old in ("tts-1", "tts-1-hd", "gpt-4o-mini-tts", "gpt-4o-mini-tts-2025-12-15"):
         assert catalog.retired("openai", old), old
+    # the same for every other OpenAI model with an end date; the ones that follow them are untouched
+    for old in ("gpt-5", "gpt-5-mini", "gpt-5-nano-2025-08-07", "gpt-4.1", "gpt-4.1-mini", "gpt-4o-mini",
+                "gpt-4o-transcribe", "gpt-4o-mini-transcribe", "whisper-1"):
+        assert catalog.retired("openai", old), old
+        assert all(old not in names for names in spec.suggestions.values()), old
+    for current in ("gpt-5.6-terra", "gpt-6-luna", "gpt-4o", "gpt-5.1-codex", "o4-mini"):
+        assert not catalog.retired("openai", current), current
+    assert not catalog.retired("groq", "whisper-1")
     assert not catalog.retired("openai", "gpt-realtime-2.1-mini") and not catalog.retired("openai", "gpt-transcribe")
     assert not catalog.retired("custom", "tts-1")                      # another server's own "tts-1" is its business
     # the account's list still names them until 6 Jan: they are not offered, and a remembered success is not used

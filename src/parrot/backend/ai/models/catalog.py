@@ -50,17 +50,15 @@ _spec(id="openai", name="OpenAI", kind="openai", base_url="https://api.openai.co
       badge="All-in-one", key_url="https://platform.openai.com/api-keys", key_hint="sk-…",
       key_prefixes=("sk-proj-", "sk-svcacct-", "sk-admin-", "sk-"),
       jobs=frozenset({STT, POLISH, COMMAND, VISION, TTS}),
-      # Lists are best first; Parrot uses the first one the account really has. The older names stay at the
-      # end until OpenAI switches them off (gpt-4.1 family: 14 Jan 2027; gpt-4o transcribe: 26 Feb 2027), so an
-      # account that still has only those keeps working. The voices are the exception: the /audio/speech
-      # models stop on 6 Jan 2027 and are not used at all any more (RETIRED below); OpenAI reads aloud through
-      # its Realtime model.
+      # Lists are best first; Parrot uses the first one the account really has. Models OpenAI has announced
+      # the end of are not here and not used at all (RETIRED below). OpenAI reads aloud through its Realtime
+      # model: the /audio/speech voices stop on 6 Jan 2027.
       defaults={STT: "gpt-transcribe", POLISH: "gpt-6-luna", COMMAND: "gpt-5.6-terra",
                 VISION: "gpt-6-luna", TTS: "gpt-realtime-2.1-mini"},
-      suggestions={STT: ["gpt-transcribe", "gpt-4o-mini-transcribe", "gpt-4o-transcribe"],
-                   POLISH: ["gpt-6-luna", "gpt-5.6-luna", "gpt-4.1-mini"],
-                   COMMAND: ["gpt-6.1-terra", "gpt-5.6-terra", "gpt-6-luna", "gpt-4.1"],
-                   VISION: ["gpt-6-luna", "gpt-5.6-luna", "gpt-4.1-mini"],
+      suggestions={STT: ["gpt-transcribe"],
+                   POLISH: ["gpt-6-luna", "gpt-5.6-luna"],
+                   COMMAND: ["gpt-6.1-terra", "gpt-5.6-terra", "gpt-6-luna"],
+                   VISION: ["gpt-6-luna", "gpt-5.6-luna"],
                    TTS: ["gpt-realtime-2.1-mini"]})
 
 _spec(id="xai", name="xAI Grok", kind="xai", base_url="https://api.x.ai/v1",
@@ -153,7 +151,11 @@ _spec(id="local", name="Offline speech-to-text", kind="local",
 
 # Models a provider has announced the end of and Parrot no longer uses, offers or keeps as someone's choice,
 # from the day the replacement works here (not from the day they stop). Matched against the whole model id.
-RETIRED = {"openai": re.compile(r"(tts-1(-hd)?|gpt-4o-mini-tts)(-\d[\w-]*)?", re.I)}
+# OpenAI (its deprecations page, read 26 Nov and 2 Dec 2026): gpt-5, -mini, -nano stop on 11 Dec 2026; the
+# /audio/speech voices on 6 Jan 2027; gpt-4.1, gpt-4.1-mini, gpt-4o-mini on 14 Jan; the gpt-4o transcribe
+# models and whisper-1 on 26 Feb. A dated snapshot ("-2025-04-14") goes with its model.
+RETIRED = {"openai": re.compile(r"(tts-1(-hd)?|gpt-4o-mini-tts|gpt-5(-mini|-nano)?|gpt-4\.1(-mini)?|gpt-4o-mini|"
+                                r"gpt-4o(-mini)?-transcribe|whisper-1)(-\d[\w-]*)?", re.I)}
 
 
 def retired(pid: str, model: str) -> bool:

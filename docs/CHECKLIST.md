@@ -205,10 +205,13 @@ Dates from the providers' own deprecation pages, read on 26 Nov 2026. Re-read th
 
 | When | What stops | What Parrot does |
 |---|---|---|
-| 11 Dec 2026 | OpenAI `gpt-5`, `gpt-5-mini`, `gpt-5-nano` | No longer suggested |
+| 11 Dec 2026 | OpenAI `gpt-5`, `gpt-5-mini`, `gpt-5-nano` | Not used since 2 Dec (`catalog.RETIRED`) |
 | 6 Jan 2027 | OpenAI `gpt-4o-mini-tts`, `tts-1`, `tts-1-hd` | Not used since 2 Dec: OpenAI reads aloud with `gpt-realtime-2.1-mini` (section 4) |
-| 14 Jan 2027 | OpenAI `gpt-4.1`, `gpt-4.1-mini`, `gpt-4o-mini` | Last in the lists; `gpt-6-luna` / `gpt-5.6-terra` lead |
-| 26 Feb 2027 | OpenAI `gpt-4o-transcribe`, `gpt-4o-mini-transcribe`, `whisper-1` | `gpt-transcribe` leads |
+| 14 Jan 2027 | OpenAI `gpt-4.1`, `gpt-4.1-mini`, `gpt-4o-mini` | Not used since 2 Dec; `gpt-6-luna` / `gpt-5.6-terra` |
+| 26 Feb 2027 | OpenAI `gpt-4o-transcribe`, `gpt-4o-mini-transcribe`, `whisper-1` | Not used since 2 Dec; `gpt-transcribe` |
+
+A model on this list is not offered, not used as a fallback and dropped from saved choices from the day it is
+added to `catalog.RETIRED`, not from the day it stops (decided 2 Dec).
 
 - [ ] Re-read: OpenAI deprecations, Gemini model list, xAI models, Anthropic model list, and the three pricing pages (`backend/ai/usage.py`)
 - [ ] 1 Jan 2027: Gemini 3.6 / 3.8 Flash prices double. Already in `usage.PRICE_CHANGES`; check the page still says so.
