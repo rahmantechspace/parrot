@@ -3,7 +3,7 @@ LM Studio, Azure OpenAI (v1 API) and custom servers.
 
     chat        POST {base}/chat/completions
     transcribe  POST {base}/audio/transcriptions   (multipart; Whisper-style)
-    speak       POST {base}/audio/speech
+    speak       POST {base}/audio/speech          (OpenAI's own voices: the Realtime socket, openai_realtime.py)
     models      GET  {base}/models
 """
 
@@ -42,6 +42,8 @@ _VISION_HINT = re.compile(r"gpt-4o|gpt-4\.1|gpt-5|vision|vl\b|-vl-|llava|pixtral
 
 def classify_model(model_id: str) -> frozenset:
     m = model_id.lower()
+    if re.search(r"(^|/)gpt-realtime-\d", m):
+        return frozenset({TTS})               # OpenAI's voices since Jan 2027: read aloud over the Realtime socket
     if re.search(r"realtime|-live|^gpt-live", m):
         return frozenset()                    # speech-to-speech sessions, not the request/answer endpoints
     if _STT_HINT.search(m):
@@ -183,6 +185,12 @@ class OpenAICompatProvider(Provider):
     # ------------------------------------------------------------------ text to speech
     def speak(self, text, model, voice=None, speed=1.0, timeout=30) -> tuple[bytes, str]:
         self._require_base()
+        from parrot.backend.ai.providers import openai_realtime
+        if openai_realtime.is_realtime(model):
+            if voice not in openai_realtime.VOICES:
+                from parrot.backend.voice.tts.audio_codec import voice_for
+                voice = voice_for("openai", voice)
+            return openai_realtime.speak(self.base_url, self.api_key, self.id, model, text, voice, timeout)
         body = {"model": model, "input": text, "voice": voice or "alloy", "response_format": "wav"}
         if abs(speed - 1.0) > 0.01:
             body["speed"] = max(0.25, min(4.0, speed))
@@ -193,6 +201,7 @@ class OpenAICompatProvider(Provider):
     # ------------------------------------------------------------------ models
     def list_models(self, timeout=15) -> list[ModelInfo]:
         self._require_base()
+        from parrot.backend.ai.models.catalog import retired
         r = http.request("GET", f"{self.base_url}/models", self.id, "", timeout, headers=self._headers(False))
         try:
             data = r.json()
@@ -202,7 +211,7 @@ class OpenAICompatProvider(Provider):
         out = []
         for it in items or []:
             mid = it.get("id") if isinstance(it, dict) else str(it)
-            if not mid:
+            if not mid or retired(self.id, mid):
                 continue
             jobs = classify_model(mid)
             arch = (it.get("architecture") or {}) if isinstance(it, dict) else {}

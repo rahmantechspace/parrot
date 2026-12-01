@@ -31,7 +31,7 @@ mean one clean-up request per phrase, and Parrot must not push its users' AI cos
 
 | # | Task | State |
 |---|---|---|
-| 1 | OpenAI voices stop on 6 Jan 2027: no silent switch to the system voice; Parrot says which voice model has the problem | done |
+| 1 | OpenAI voices stop on 6 Jan 2027: no silent switch to the system voice; Parrot says which voice model has the problem. 2 Dec: OpenAI now reads aloud with its Realtime voice, the old models are no longer used (section 4) | done |
 | 2 | Prices for the new models, so the Usage page and the budget alert are right | done `d1a7b9f` |
 | 3 | Delete the old log files on the development Mac (they hold dictated text) | done |
 | 4 | The places that catch every exception and say nothing: log, or say why silence is right | done |
@@ -162,10 +162,19 @@ when the first one is ready.
       reading starts only when the whole answer has been written. Two fixes, in order of value:
       1. start speaking the first sentence while the rest of the answer is still streaming;
       2. play audio while it downloads instead of after (Gemini streams 24 kHz PCM, xAI has a streaming socket).
-- [x] **OpenAI voices stop on 6 Jan 2027** (`gpt-4o-mini-tts`, `tts-1`). OpenAI's replacement speaks only
-      through its Realtime (socket) API, which Parrot does not use. From that date a user whose voice model is
-      OpenAI's sees "Couldn't read this aloud" with the model's name and picks another voice in Settings.
-      Dictation, clean-up and answers on OpenAI are not affected.
+- [x] **OpenAI reads aloud with `gpt-realtime-2.1-mini`** (2 Dec), over OpenAI's Realtime socket
+      (`backend/ai/providers/openai_realtime.py`): one connection per sentence, 24 kHz PCM. The `/audio/speech`
+      models (`gpt-4o-mini-tts`, `tts-1`, `tts-1-hd`, which stop on 6 Jan 2027) are no longer used, offered or
+      kept as a saved choice (`catalog.RETIRED`, settings upgrade 9). It is a conversation model told to read
+      word for word; the transcript it returns is compared with the text, and a reply instead of a reading is
+      asked for once more and never played. Voices: fable, nova and onyx are gone (saved ones become ballad,
+      marin, cedar); verse, marin and cedar are new.
+      Seen on real requests on 2 Dec: an English question (read, not answered), Hindi, and a sentence with an
+      amount, a date and a time; 2.6 to 3.0 s per sentence; a wrong model name gives the usual "doesn't offer"
+      message. Not yet heard through the speakers in the built app.
+- [ ] The Realtime voice costs about $29 per 1M characters against $12 for `gpt-4o-mini-tts` (one measured
+      sentence; `usage.CHAR_PRICES`). Measure a longer answer and correct the figure. `gpt-realtime-2.1` (not
+      mini) can be picked from the account's list but has no price here yet.
 - [x] When the chosen cloud voice fails and another provider's cloud voice is connected (Gemini, Grok), that
       one reads, and a short notice says so, for example "Voice is now via Google Gemini" (once an hour;
       decided 26 Nov). With one provider only, reading stops with the message above.
@@ -197,7 +206,7 @@ Dates from the providers' own deprecation pages, read on 26 Nov 2026. Re-read th
 | When | What stops | What Parrot does |
 |---|---|---|
 | 11 Dec 2026 | OpenAI `gpt-5`, `gpt-5-mini`, `gpt-5-nano` | No longer suggested |
-| 6 Jan 2027 | OpenAI `gpt-4o-mini-tts`, `tts-1`, `tts-1-hd` | Parrot says the voice model has a problem; the user picks another voice (section 4) |
+| 6 Jan 2027 | OpenAI `gpt-4o-mini-tts`, `tts-1`, `tts-1-hd` | Not used since 2 Dec: OpenAI reads aloud with `gpt-realtime-2.1-mini` (section 4) |
 | 14 Jan 2027 | OpenAI `gpt-4.1`, `gpt-4.1-mini`, `gpt-4o-mini` | Last in the lists; `gpt-6-luna` / `gpt-5.6-terra` lead |
 | 26 Feb 2027 | OpenAI `gpt-4o-transcribe`, `gpt-4o-mini-transcribe`, `whisper-1` | `gpt-transcribe` leads |
 

@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 
 IS_WINDOWS = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
-SETTINGS_VERSION = 8
+SETTINGS_VERSION = 9
 # Where Parrot comes from. A company build (parrot_ext) may point these elsewhere or switch the update feed off
 # (None: "Check for updates" says updates are handed out by whoever installed Parrot, and nothing is fetched).
 HOMEPAGE = "https://github.com/rahmantechspace/parrot"
@@ -292,6 +292,10 @@ def migrate(settings: Store, personas: Store | None = None) -> None:
         d["desktop_parrot"] = True               # notch mode used to save "parrot off" when it hid the parrot
         d["settings_version"] = SETTINGS_VERSION
         changed = True
+    if version < 9:
+        changed = _drop_retired_models(d) or changed
+        d["settings_version"] = SETTINGS_VERSION
+        changed = True
     from parrot.backend.platform.hotkeys import HotkeyError, check_user_shortcut
     for key, default in _default_hotkeys().items():
         try:
@@ -304,6 +308,30 @@ def migrate(settings: Store, personas: Store | None = None) -> None:
         changed = True
     if changed:
         settings.save()
+
+
+def _drop_retired_models(d: dict) -> bool:
+    """A model chosen in Settings that its provider is switching off (catalog.RETIRED) is no longer a choice:
+    the provider's current model takes over. A voice the new model doesn't have becomes its closest one."""
+    from parrot.backend.ai.models.catalog import retired
+    from parrot.backend.voice.tts.audio_codec import voice_for, voices_for
+    changed = False
+    for pid, cfg in (d.get("providers") or {}).items():
+        models = cfg.get("models") if isinstance(cfg, dict) else None
+        for job in [j for j, m in (models or {}).items() if retired(pid, m)]:
+            del models[job]
+            changed = True
+    for job, pinned in (d.get("routes") or {}).items():
+        keep = [s for s in pinned or [] if not retired(*(str(s).split(":", 1) + [""])[:2])]
+        if len(keep) != len(pinned or []):
+            d["routes"][job] = keep
+            changed = True
+    voices = d.get("cloud_voices")
+    mine = voices.get("openai") if isinstance(voices, dict) else None
+    if mine and mine not in voices_for("openai"):
+        voices["openai"] = voice_for("openai", mine)
+        changed = True
+    return changed
 
 
 def _migrate_personas(personas: Store) -> None:

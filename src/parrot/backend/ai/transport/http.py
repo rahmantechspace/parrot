@@ -6,8 +6,9 @@ import json
 import logging
 import re
 import threading
+import types
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, cast
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -106,6 +107,13 @@ def raise_for(r: requests.Response, provider: str, model: str = "") -> None:
     if r.status_code == 413:
         raise AIError(f"That was too long for {name} in one go.", **kw)
     raise AIError(f"{name} error {r.status_code}: {detail}", **kw)
+
+
+def raise_for_answer(status: int, body: str, provider: str, model: str = "") -> None:
+    """`raise_for` for an answer that did not arrive as an HTTP response: a refused socket handshake, an error
+    event on a socket."""
+    answer = types.SimpleNamespace(ok=status < 400, status_code=status, headers={}, text=body)
+    raise_for(cast(requests.Response, answer), provider, model)
 
 
 def request(method: str, url: str, provider: str, model: str = "", timeout: float = 30, **kw) -> requests.Response:

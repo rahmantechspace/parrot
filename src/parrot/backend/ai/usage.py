@@ -68,8 +68,11 @@ AUDIO_PRICES = [(r"openai:gpt-transcribe", 0.0045), (r"openai:gpt-4o-mini-transc
                 (r"local:", 0.0)]
 # $ per 1M characters read aloud. OpenAI and xAI publish a price per character. Gemini bills its voices per
 # token of audio; the figures here are that price worked out at about 25 tokens a second and 15 characters a
-# second of speech, so they are a rougher estimate than the rest.
-CHAR_PRICES = [(r"openai:gpt-4o-mini-tts", 12.0), (r"openai:tts-1-hd", 30.0), (r"openai:", 15.0),
+# second of speech, so they are a rougher estimate than the rest. OpenAI's Realtime voice is billed per token
+# too: one measured sentence (2 Dec 2026: 51 characters, 66 audio + 56 text tokens out, 72 in) comes to about
+# $29 per 1M characters at $20 / $2.40 / $0.60 per 1M tokens.
+CHAR_PRICES = [(r"openai:gpt-realtime-[\d.]+-mini", 29.0),
+               (r"openai:gpt-4o-mini-tts", 12.0), (r"openai:tts-1-hd", 30.0), (r"openai:", 15.0),
                (r"xai:", 15.0),
                (r"gemini:.*flash-lite-tts", 10.0), (r"gemini:gemini-3\.8-flash-tts", 15.0), (r"gemini:.*tts", 33.0)]
 

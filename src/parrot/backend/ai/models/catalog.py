@@ -51,15 +51,17 @@ _spec(id="openai", name="OpenAI", kind="openai", base_url="https://api.openai.co
       key_prefixes=("sk-proj-", "sk-svcacct-", "sk-admin-", "sk-"),
       jobs=frozenset({STT, POLISH, COMMAND, VISION, TTS}),
       # Lists are best first; Parrot uses the first one the account really has. The older names stay at the
-      # end until OpenAI switches them off (gpt-4.1 family: 14 Jan 2027; gpt-4o transcribe: 26 Feb 2027; the
-      # /audio/speech voices: 6 Jan 2027), so an account that still has only those keeps working.
+      # end until OpenAI switches them off (gpt-4.1 family: 14 Jan 2027; gpt-4o transcribe: 26 Feb 2027), so an
+      # account that still has only those keeps working. The voices are the exception: the /audio/speech
+      # models stop on 6 Jan 2027 and are not used at all any more (RETIRED below); OpenAI reads aloud through
+      # its Realtime model.
       defaults={STT: "gpt-transcribe", POLISH: "gpt-6-luna", COMMAND: "gpt-5.6-terra",
-                VISION: "gpt-6-luna", TTS: "gpt-4o-mini-tts"},
+                VISION: "gpt-6-luna", TTS: "gpt-realtime-2.1-mini"},
       suggestions={STT: ["gpt-transcribe", "gpt-4o-mini-transcribe", "gpt-4o-transcribe"],
                    POLISH: ["gpt-6-luna", "gpt-5.6-luna", "gpt-4.1-mini"],
                    COMMAND: ["gpt-6.1-terra", "gpt-5.6-terra", "gpt-6-luna", "gpt-4.1"],
                    VISION: ["gpt-6-luna", "gpt-5.6-luna", "gpt-4.1-mini"],
-                   TTS: ["gpt-4o-mini-tts", "tts-1"]})
+                   TTS: ["gpt-realtime-2.1-mini"]})
 
 _spec(id="xai", name="xAI Grok", kind="xai", base_url="https://api.x.ai/v1",
       tagline="Grok: quick answers, image understanding, speech-to-text and natural voices.",
@@ -148,6 +150,16 @@ _spec(id="local", name="Offline speech-to-text", kind="local",
       tagline="Whisper on this computer: dictation works with no internet and no account.",
       badge="Offline", needs_key=False, local=True, jobs=frozenset({STT}),
       defaults={STT: "small"}, suggestions={STT: ["base", "small", "large-v3-turbo"]})
+
+# Models a provider has announced the end of and Parrot no longer uses, offers or keeps as someone's choice,
+# from the day the replacement works here (not from the day they stop). Matched against the whole model id.
+RETIRED = {"openai": re.compile(r"(tts-1(-hd)?|gpt-4o-mini-tts)(-\d[\w-]*)?", re.I)}
+
+
+def retired(pid: str, model: str) -> bool:
+    pattern = RETIRED.get(pid)
+    return bool(pattern and model and pattern.fullmatch(model))
+
 
 # Automatic routing order. Gemini, OpenAI and Grok lead: each does speech-to-text, writing, screen questions
 # and read-aloud with one key, so a single sign-up covers everything Parrot does. Mutable, so an extension can

@@ -1,8 +1,12 @@
 """Choosing which AI provider Parrot uses when several are connected."""
+import time
+
 import pytest
 
 from parrot import config
-from parrot.backend.ai.router import AIRouter
+from parrot.backend.ai.models import catalog, model_cache
+from parrot.backend.ai.providers.base import ModelInfo
+from parrot.backend.ai.router import AIRouter, Route
 from parrot.backend.storage.json_store import Store
 
 
@@ -129,7 +133,153 @@ def test_model_lists_leave_out_models_that_cannot_write_text():
         assert classify_model(bad) == frozenset(), bad
     assert classify_model("gpt-4o-mini-transcribe") == frozenset({"stt"})
     assert classify_model("whisper-large-v3-turbo") == frozenset({"stt"})
-    assert classify_model("gpt-4o-mini-tts") == frozenset({"tts"})
+    assert classify_model("gpt-4o-mini-tts") == frozenset({"tts"})       # still a voice on other servers
+    assert classify_model("gpt-realtime-2.1-mini") == frozenset({"tts"})
+
+
+# ----------------------------------------------------------------------------- OpenAI's voices: Realtime only
+class _Socket:
+    """A Realtime server on the other end of the socket: answers session.created, then reads the text."""
+
+    def __init__(self, transcripts, status="completed", error=None):
+        self.transcripts, self.status, self.error = transcripts, status, error
+        self.sent, self.inbox, self.opened, self.closed = [], [], [], 0
+
+    def connect(self, url, header=None, timeout=None):
+        import json
+        self.opened.append((url, header))
+        self.inbox = [json.dumps({"type": "session.created"})]
+        return self
+
+    def settimeout(self, t):
+        pass
+
+    def send(self, raw):
+        import base64
+        import json
+        event = json.loads(raw)
+        self.sent.append(event)
+        if event["type"] == "response.create":
+            if self.error:
+                self.inbox.append(json.dumps({"type": "error", "error": self.error}))
+                return
+            said = self.transcripts.pop(0)
+            self.inbox += [json.dumps(e) for e in (
+                {"type": "response.output_audio.delta", "delta": base64.b64encode(b"\x01\x00" * 6).decode()},
+                {"type": "response.output_audio.delta", "delta": base64.b64encode(b"\x02\x00" * 6).decode()},
+                {"type": "response.output_audio_transcript.done", "transcript": said},
+                {"type": "response.done", "response": {"status": self.status,
+                                                       "usage": {"input_tokens": 70, "output_tokens": 120}}})]
+
+    def recv(self):
+        return self.inbox.pop(0) if self.inbox else ""
+
+    def close(self):
+        self.closed += 1
+
+
+def _realtime(monkeypatch, sock):
+    import websocket
+    monkeypatch.setattr(websocket, "create_connection", sock.connect)
+    return catalog.build(catalog.SPECS["openai"], "sk-test")
+
+
+def test_openai_reads_aloud_through_its_realtime_model(monkeypatch):
+    from parrot.backend.voice.tts.audio_codec import decode_audio
+    text = "What is the capital of France? Tell me in one word."
+    sock = _Socket([text])
+    p = _realtime(monkeypatch, sock)
+    audio, mime = p.speak(text, "gpt-realtime-2.1-mini", voice="nova")
+    assert sock.opened == [("wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1-mini",
+                            ["Authorization: Bearer sk-test"])]
+    update, item, create = sock.sent
+    session = update["session"]
+    assert update["type"] == "session.update" and session["output_modalities"] == ["audio"]
+    assert session["audio"]["output"] == {"format": {"type": "audio/pcm", "rate": 24000}, "voice": "marin"}
+    assert "exactly as written" in session["instructions"]            # it reads; it does not answer
+    assert item["item"]["content"] == [{"type": "input_text", "text": text}]
+    assert create["type"] == "response.create"
+    pcm, rate = decode_audio(audio, mime)
+    assert rate == 24000 and pcm.size == 12 and sock.closed == 1
+
+
+def test_a_reply_instead_of_a_reading_is_asked_for_again_and_never_played(monkeypatch):
+    from parrot.backend.ai.transport.errors import RetryableError
+    text = "What is the capital of France? Tell me in one word."
+    sock = _Socket(["Paris.", text])                                  # it answered; asked again, it reads
+    audio, _ = _realtime(monkeypatch, sock).speak(text, "gpt-realtime-2.1-mini", voice="alloy")
+    assert len(sock.opened) == 2 and audio
+    sock = _Socket(["Paris.", "Paris, of course!"])
+    with pytest.raises(RetryableError, match="did not read the text"):
+        _realtime(monkeypatch, sock).speak(text, "gpt-realtime-2.1-mini", voice="alloy")
+    from parrot.backend.ai.providers.openai_realtime import reads_the_text
+    assert reads_the_text("The meeting is at 3 pm on 12 Jan, room 4.", "The meeting is at three p.m. on twelfth January, room four.")
+    assert reads_the_text("Hi!", "Hello there, how are you?")           # too short to judge
+
+
+def test_realtime_voice_errors_are_the_usual_ones(monkeypatch):
+    import websocket
+
+    from parrot.backend.ai.transport.errors import AuthError, ModelError, NetworkError, RetryableError
+    sock = _Socket([], error={"type": "invalid_request_error", "code": "model_not_found",
+                              "message": "The model gpt-realtime-9 does not exist"})
+    with pytest.raises(ModelError):
+        _realtime(monkeypatch, sock).speak("Hello there.", "gpt-realtime-9", voice="alloy")
+    assert sock.closed == 1
+    sock = _Socket(["Hello there."], status="incomplete")
+    with pytest.raises(RetryableError):
+        _realtime(monkeypatch, sock).speak("Hello there.", "gpt-realtime-2.1-mini", voice="alloy")
+
+    def refuse(url, header=None, timeout=None):
+        raise websocket.WebSocketBadStatusException("Handshake status %d %s", 401, "Unauthorized",
+                                                    resp_body=b'{"error": {"message": "Incorrect API key"}}')
+    p = catalog.build(catalog.SPECS["openai"], "sk-test")
+    monkeypatch.setattr(websocket, "create_connection", refuse)
+    with pytest.raises(AuthError):
+        p.speak("Hello there.", "gpt-realtime-2.1-mini", voice="alloy")
+
+    def offline(url, header=None, timeout=None):
+        raise OSError("no route to host")
+    monkeypatch.setattr(websocket, "create_connection", offline)
+    with pytest.raises(NetworkError):
+        p.speak("Hello there.", "gpt-realtime-2.1-mini", voice="alloy")
+
+
+def test_openai_voice_models_being_switched_off_are_not_used_from_day_one(settings, tmp_path, monkeypatch):
+    spec = catalog.SPECS["openai"]
+    assert spec.defaults["tts"] == "gpt-realtime-2.1-mini" and spec.suggestions["tts"] == ["gpt-realtime-2.1-mini"]
+    for old in ("tts-1", "tts-1-hd", "gpt-4o-mini-tts", "gpt-4o-mini-tts-2025-12-15"):
+        assert catalog.retired("openai", old), old
+    assert not catalog.retired("openai", "gpt-realtime-2.1-mini") and not catalog.retired("openai", "gpt-transcribe")
+    assert not catalog.retired("custom", "tts-1")                      # another server's own "tts-1" is its business
+    # the account's list still names them until 6 Jan: they are not offered, and a remembered success is not used
+    model_cache.save("openai", [ModelInfo("gpt-4o-mini-tts", jobs=frozenset({"tts"})),
+                                ModelInfo("tts-1", jobs=frozenset({"tts"})),
+                                ModelInfo("gpt-realtime-2.1-mini", jobs=frozenset({"tts"}))])
+    model_cache.save_health("openai", "tts", {"job": "tts", "model": "gpt-4o-mini-tts", "ok": True, "ms": 900,
+                                              "at": time.time()})
+    assert [m.id for m in model_cache.get("openai")] == ["gpt-realtime-2.1-mini"]
+    assert model_cache.verified("openai", "tts") is None
+    assert model_cache.choices("openai", "tts") == ["gpt-realtime-2.1-mini"]
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-key-000000000000000000000000")
+    settings.set("providers", {**settings.get("providers"), "openai": {"enabled": True}})
+    assert AIRouter(settings).chain("tts")[0] == Route("openai", "gpt-realtime-2.1-mini")
+
+
+def test_a_saved_choice_of_a_retired_voice_model_is_dropped_on_upgrade(tmp_path):
+    import json
+
+    from parrot import config
+    f = tmp_path / "settings.json"
+    f.write_text(json.dumps({"settings_version": 8, "cloud_voice": "nova", "cloud_voices": {"openai": "onyx"},
+                             "providers": {"openai": {"enabled": True, "models": {"tts": "gpt-4o-mini-tts",
+                                                                                  "stt": "gpt-transcribe"}}},
+                             "routes": {"tts": ["openai:tts-1", "gemini:gemini-3.8-flash-tts"]}}), encoding="utf-8")
+    s = Store(f, config.DEFAULT_SETTINGS)
+    config.migrate(s)
+    assert s.get("providers")["openai"]["models"] == {"stt": "gpt-transcribe"}
+    assert s.get("routes")["tts"] == ["gemini:gemini-3.8-flash-tts"]
+    assert s.get("cloud_voices") == {"openai": "cedar"} and s.get("settings_version") == config.SETTINGS_VERSION
 
 
 def test_gemini_can_read_aloud_so_a_gemini_default_covers_every_job(settings, monkeypatch):
@@ -167,7 +317,7 @@ def test_voices_follow_the_provider():
     from parrot.backend.voice.tts.audio_codec import voice_for, voices_for
     assert "Kore" in voices_for("gemini") and "alloy" in voices_for("openai")
     assert voice_for("gemini", "Puck") == "Puck" and voice_for("gemini", "nova") == "Zephyr"
-    assert voice_for("openai", "alloy") == "alloy" and voice_for("openai", "Zephyr") == "nova"
+    assert voice_for("openai", "alloy") == "alloy" and voice_for("openai", "Zephyr") == "marin"
     assert voice_for("gemini", None) in voices_for("gemini") and voice_for("openai", "???") in voices_for("openai")
 
 

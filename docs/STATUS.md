@@ -1,6 +1,6 @@
 # Parrot 2.0 — Status
 
-_Last updated: 26 Nov 2026_
+_Last updated: 2 Dec 2026_
 
 Parrot 2.0 is a **vendor-neutral, cross-platform** voice dictation app for **Windows and macOS**, with a premium
 Qt UI.
@@ -8,7 +8,7 @@ Qt UI.
 ## Where we are
 
 **Phase 5 of 5: hardening and shipping (~88% of the whole build).** The app builds, installs and runs on macOS;
-932 automated tests pass. GitHub Actions (CI and releases) are started by hand. What is left before a public
+938 automated tests pass. GitHub Actions (CI and releases) are started by hand. What is left before a public
 release is tracked in [`CHECKLIST.md`](CHECKLIST.md).
 
 **Latest (26 Nov), on the `restructure` branch:** a full audit of the AI pipeline, voice in and out,
@@ -79,7 +79,7 @@ focused field). Never enabled in normal runs. Tests cannot post real key events 
 ```bash
 cd parrot
 .venv/bin/python -m parrot              # run from source
-.venv/bin/python -m pytest              # 932 tests, ~25 s, silent, no network
+.venv/bin/python -m pytest              # 938 tests, ~35 s, silent, no network
 .venv/bin/python scripts/build.py       # tests -> dist/Parrot.app + dist/Parrot-2.0.0.dmg (on Windows: installer)
 ```
 
@@ -147,7 +147,7 @@ cd parrot
       bug hunts when you're away, perch nest on Windows / notch-less Macs; every one has a switch in Settings
 
 ### Ship
-- [x] 932 tests (logic, controller on fakes, UI offscreen in light + dark)
+- [x] 938 tests (logic, controller on fakes, UI offscreen in light + dark)
 - [x] PyInstaller builds: `Parrot.app` (147 MB) + `.dmg` (74 MB) verified locally; Windows installer (Inno Setup)
 - [x] GitHub Actions: CI on macOS + Windows and release builds, both started by hand only (no automatic runs)
 - [ ] Code signing / notarization (needs Apple Developer ID and a Windows certificate; hooks are ready)
@@ -156,10 +156,10 @@ cd parrot
       them on every build: toggles showed on, app said denied)
 
 ## Known risks / open items
-- **OpenAI read-aloud ends on 6 Jan 2027** (OpenAI retires `gpt-4o-mini-tts` and `tts-1`). Accepted: Parrot
-  then says which voice model has the problem instead of switching to the system voice on its own; if another
-  provider's cloud voice is connected, that one reads and a notice says so. Nothing
-  else on OpenAI changes.
+- **OpenAI's voice changed on 2 Dec** (OpenAI retires `gpt-4o-mini-tts` and `tts-1` on 6 Jan 2027): Parrot
+  reads aloud with `gpt-realtime-2.1-mini` over OpenAI's Realtime socket and no longer uses the old models.
+  Seen on real requests, not yet heard in the built app. It costs about 2.4 times as much per character
+  (one measured sentence), and three voices (fable, nova, onyx) became their closest new ones.
 - macOS @mentions depend on how Teams/Outlook expose their people picker to Accessibility: **beta** until tested.
 - Without signing, macOS Gatekeeper and Windows SmartScreen warn on first launch.
 - Windows has never been run on a real PC, and CI is manual-only: the Windows backend is untested code.

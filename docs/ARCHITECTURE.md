@@ -47,7 +47,7 @@ controller. The backend never touches a widget; it reports through the `Bridge`.
 | `backend/prompts/` | Every instruction given to an AI model: `dictation`, `commands`, `answers`, `launcher`, `sheets`, `workplace`, `speech`, `shared` |
 | `backend/storage/` | Everything on disk: `database` (SQLite, numbered upgrade steps), `history` (what Parrot typed and answered), `json_store` and `files` (JSON files, replaced safely) |
 | `backend/ai/` | `router` (which provider and model, failover, streamed answers), `usage` |
-| `backend/ai/providers/` | The `Provider` interface (`base`) and one class per kind of service: OpenAI-compatible, xAI, Gemini, Anthropic (SDK), local Whisper |
+| `backend/ai/providers/` | The `Provider` interface (`base`) and one class per kind of service: OpenAI-compatible (its voices over the Realtime socket: `openai_realtime`), xAI, Gemini, Anthropic (SDK), local Whisper |
 | `backend/ai/models/` | `catalog` (providers, defaults, key detection, extensions), `model_cache` (each account's models, what worked), `adapt` (settings a model rejects) |
 | `backend/ai/transport/` | `http` (pooled session, event streams, error mapping), `errors` |
 | `backend/voice/stt/` | `audio` (microphone, cues), `pipeline` (phrase detection, transcription while speaking), `hygiene` (text invented over silence or noise) |

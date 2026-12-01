@@ -24,6 +24,9 @@ Parrot rebuilt as a vendor-neutral, cross-platform app.
 - **Voice problems are said, not hidden:** if the cloud voice you chose stops working, Parrot tells you which
   voice model has the problem instead of switching to the computer's voice on its own. If another provider's
   voice is connected, that one reads and Parrot says so ("Voice is now via Google Gemini").
+- **OpenAI's new voice:** OpenAI switches its older voice models off on 6 January 2027. Parrot already reads
+  aloud with OpenAI's current one; nothing to change in Settings. Three voices (fable, nova, onyx) are replaced
+  by their closest new ones, and verse, marin and cedar are new.
 - **"Write my text in" is always obeyed:** with a language chosen, Hindi, Telugu, Tamil and mixed speech are
   translated too, on every provider, and short phrases as well.
 - **No long waits when a provider is busy:** a model that does not answer is overtaken by the next one at every

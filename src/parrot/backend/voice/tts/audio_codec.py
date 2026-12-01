@@ -19,7 +19,10 @@ GEMINI_VOICES = ("Kore", "Puck", "Zephyr", "Charon", "Fenrir", "Leda", "Orus", "
                  "Laomedeia", "Achernar", "Alnilam", "Schedar", "Gacrux", "Pulcherrima", "Achird", "Zubenelgenubi",
                  "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat")
 XAI_VOICES = ("eve", "ara", "rex", "sal", "leo")
-_VOICES = {"gemini": GEMINI_VOICES, "xai": XAI_VOICES}        # every other provider takes the OpenAI names
+# OpenAI itself reads aloud with its Realtime models, which have their own set: three of the classic names are
+# gone and three are new. Other servers that speak OpenAI's /audio/speech keep the classic names above.
+OPENAI_VOICES = ("alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse", "marin", "cedar")
+_VOICES = {"gemini": GEMINI_VOICES, "xai": XAI_VOICES, "openai": OPENAI_VOICES}   # others: the classic names
 # A voice saved for one provider still speaks on another: its closest counterpart by character, keyed by the
 # OpenAI name.
 _COUNTERPARTS = {
@@ -27,6 +30,8 @@ _COUNTERPARTS = {
                "fable": "Leda", "nova": "Zephyr", "onyx": "Fenrir", "sage": "Achird", "shimmer": "Sulafat"},
     "xai": {"alloy": "eve", "ash": "rex", "ballad": "sal", "coral": "ara", "echo": "leo", "fable": "ara",
             "nova": "eve", "onyx": "rex", "sage": "sal", "shimmer": "ara"},
+    "openai": {**{n: n for n in OPENAI_VOICES if n in CLOUD_VOICES}, "fable": "ballad", "nova": "marin",
+               "onyx": "cedar"},
 }
 
 
@@ -41,7 +46,7 @@ def _openai_name(voice: str | None) -> str:
         return voice or ""
     for table in _COUNTERPARTS.values():
         for openai_name, theirs in table.items():
-            if theirs == voice:
+            if theirs == voice and openai_name != voice:
                 return openai_name
     return ""
 

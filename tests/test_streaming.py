@@ -196,8 +196,9 @@ def test_the_voice_providers_come_first():
 
 def test_speech_to_speech_models_are_not_offered_for_file_requests():
     from parrot.backend.ai.providers.openai_compat import classify_model
-    for model in ("gpt-live-transcribe", "gpt-realtime-whisper", "gpt-realtime-2.1-mini"):
+    for model in ("gpt-live-transcribe", "gpt-realtime-whisper", "gpt-live-1.1", "gpt-realtime-mini"):
         assert classify_model(model) == frozenset(), model
+    assert classify_model("gpt-realtime-2.1-mini") == {"tts"}        # the one job it has here: reading aloud
     assert classify_model("gpt-transcribe") == {"stt"}
 
 

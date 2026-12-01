@@ -27,6 +27,7 @@ dependencies = [
     "platformdirs>=4.0",
     "keyring>=25.0",
     "anthropic>=1.11",
+    "websocket-client>=1.8",        # OpenAI's voices speak over its Realtime socket
     # Windows integration
     "pywin32>=306; sys_platform == 'win32'",
     "comtypes>=1.4; sys_platform == 'win32'",

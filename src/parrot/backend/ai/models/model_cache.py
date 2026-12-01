@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from parrot.backend.ai.models.catalog import SPECS
+from parrot.backend.ai.models.catalog import SPECS, retired
 from parrot.backend.ai.providers.base import ModelInfo
 from parrot.backend.storage.files import read_json, write_json
 
@@ -70,7 +70,7 @@ def get(pid: str) -> list[ModelInfo]:
         return []
     out = []
     for m in entry.get("models") or []:
-        if isinstance(m, dict) and m.get("id"):
+        if isinstance(m, dict) and m.get("id") and not retired(pid, m["id"]):
             out.append(ModelInfo(id=m["id"], name=m.get("name") or m["id"], jobs=frozenset(m.get("jobs") or [])))
     return out
 
@@ -188,7 +188,7 @@ def verified(pid: str, job: str) -> str | None:
     """The model that was last verified to do this job for this provider, if that is still believable."""
     c = health(pid).get(job) or {}
     if c.get("ok") and c.get("model") and time.time() - float(c.get("at") or 0) < DEAD_FOR_S \
-            and c["model"] not in dead(pid, job):
+            and c["model"] not in dead(pid, job) and not retired(pid, c["model"]):
         return c["model"]
     return None
 
