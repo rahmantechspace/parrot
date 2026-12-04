@@ -55,6 +55,7 @@ class Recording(Dictation):
             log.exception("shortcut handler %s%r failed", getattr(fn, "__name__", fn), args[:1])
             with self._state_lock:
                 self.rec = None
+            self._stop_listening()                 # no microphone left open behind a recording that is gone
             try:
                 self.ui.show("error", "Something went wrong", "Parrot hit a problem starting. Details are in the log.",
                              duration=5)
@@ -121,8 +122,8 @@ class Recording(Dictation):
         def run():
             if new_session:
                 self.assistant.reset()
-            self.follow_up_next = True
-            self.begin_recording("command", style="toggle")
+            if self.begin_recording("command", style="toggle"):
+                self.follow_up_sid = self.session
         self._events.submit(run)
 
     def begin_recording(self, mode: str, style: str, wake: bool = False) -> bool:
@@ -137,11 +138,16 @@ class Recording(Dictation):
             self.rec = {"mode": mode, "style": style, "wake": wake}
         self._wake_pause()
         self._on_start(mode)
+        sid = None
         with self._state_lock:
-            if self.rec is None:               # the mic failed to start
-                return False
-            self.rec["sid"] = self.session
-            sid = self.session
+            gone = self.rec is None            # the mic failed to start, or the recording was cancelled meanwhile
+            if not gone:
+                self.rec["sid"] = self.session
+                sid = self.session
+        if gone:
+            self._stop_listening()
+            self._wake_resume()
+            return False
         err = self.hotkeys.register("escape", "esc", allow_bare=True)
         if err:
             log.info("Esc not available while listening: %s", err)
@@ -149,6 +155,14 @@ class Recording(Dictation):
             self._became_hands_free()
         threading.Thread(target=logs.in_session(sid, self._watchdog), args=(sid,), daemon=True, name="watchdog").start()
         return True
+
+    def _stop_listening(self) -> None:
+        """Close the microphone and drop the phrases in flight, whatever state the recording was in."""
+        try:
+            self.recorder.stop()
+        except Exception:
+            log.debug("stopping the recorder failed", exc_info=True)
+        self._abort_live()
 
     def _became_hands_free(self) -> None:
         self.hands_free = True
@@ -190,7 +204,7 @@ class Recording(Dictation):
                 wake = rec.get("wake", False)
             now = time.time()
             if now - self.started_at > MAX_SESSION_S:
-                self.stop_recording(sid)
+                self._end_from_watchdog(self.stop_recording, sid)
                 return
             if style != "toggle":
                 continue
@@ -202,18 +216,24 @@ class Recording(Dictation):
                 else:
                     spoke = False
             if wake and not spoke and now - self.started_at > WAKE_NO_SPEECH_S:
-                self.cancel_recording("silence")
+                self._end_from_watchdog(self.cancel_recording, "silence", sid)
                 return
             if spoke and self.settings.get("autostop", True) and now - last >= self._autostop_pause():
                 log.info("session %s: user paused, finishing", sid)
-                self.stop_recording(sid)
+                self._end_from_watchdog(self.stop_recording, sid)
                 return
             if now - max(self.started_at, last) > SILENCE_AUTOSTOP_S:
                 if spoke:
-                    self.stop_recording(sid)
+                    self._end_from_watchdog(self.stop_recording, sid)
                 else:
-                    self.cancel_recording("silence")
+                    self._end_from_watchdog(self.cancel_recording, "silence", sid)
                 return
+
+    def _end_from_watchdog(self, end, *args) -> None:
+        """End the recording on the thread the shortcuts run on. Ended from the watchdog's own thread, a key
+        pressed at that very moment (a tap to finish, just as the pause ran out) could start a new recording in
+        the middle of the old one's ending and lose it."""
+        self._events.submit(logs.carry(end), *args)
 
     def _voiced_since_wake(self) -> bool:
         try:
@@ -232,9 +252,9 @@ class Recording(Dictation):
         self._on_finish(rec["mode"], wake=rec.get("wake", False))
         self._wake_resume()
 
-    def cancel_recording(self, reason: str) -> None:
+    def cancel_recording(self, reason: str, sid=None) -> None:
         with self._state_lock:
-            if self.rec is None:
+            if self.rec is None or (sid is not None and self.rec.get("sid") != sid):
                 return
             self.rec = None
         log.info("session cancelled (%s)", reason)
@@ -295,14 +315,15 @@ class Recording(Dictation):
         self.router.warm()
         self._abort_live()
         typed: list = []
-        self._live_clip_saved = None
+        clip: dict = {}                              # the user's clipboard, once live typing has borrowed it
         hint, codes = self._stt_hint(self.target), lang.spoken_languages(self.settings)
         with logs.session(sid):                      # its threads log as part of this session
             self.live_session = LiveSession(
                 lambda wav: self.router.transcribe(wav, hint, codes),
                 on_update=lambda text: self._on_live_text(sid, text),
-                on_ordered_segment=lambda i, t: self._on_live_segment(typed, t))
+                on_ordered_segment=lambda i, t: self._on_live_segment(typed, clip, t))
         self.live_session.typed = typed
+        self.live_session.clip = clip
         try:
             self.recorder.start(on_block=self.live_session.feed)
         except Exception as e:
@@ -349,7 +370,7 @@ class Recording(Dictation):
         if live is not None and sid == self.session:
             self._speculate(sid, live)
 
-    def _on_live_segment(self, typed: list, text: str) -> None:
+    def _on_live_segment(self, typed: list, clip: dict, text: str) -> None:
         if not self._live_typing():
             return
         piece = dictionary.apply_replacements(cleanup.basic_cleanup(text, self.settings.get("remove_fillers", True)),
@@ -358,8 +379,8 @@ class Recording(Dictation):
             return
         if typed:
             piece = " " + piece
-        if self._live_clip_saved is None:
-            self._live_clip_saved = self.platform.get_clipboard() or ""
+        if "saved" not in clip:
+            clip["saved"] = self.platform.get_clipboard() or ""
         if self.platform.insert_text(piece, restore=False, verify=False, ctx=self.target) == InsertResult.OK:
             typed.append(piece)
 
@@ -367,6 +388,7 @@ class Recording(Dictation):
         live, self.live_session = self.live_session, None
         if live is not None:
             live.cancel()
+            self._give_clipboard_back(live)
 
     def _on_finish(self, mode: str, wake: bool = False) -> None:
         released = time.perf_counter()

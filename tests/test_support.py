@@ -51,9 +51,20 @@ def test_scrub_removes_home_folder_and_keys():
     text = "loaded /Users/jane/Library/parrot.log key=sk-ant-api03-abcdefghijklmnop and C:\\Users\\jane\\x"
     out = support.scrub(text, home="/Users/jane")
     assert "/Users/jane" not in out and "~/Library/parrot.log" in out
-    assert "abcdefghijklmnop" not in out and "sk-ant…" in out
+    assert "abcdefghijklmnop" not in out and "sk-a…" in out
     assert "C:\\Users\\jane" not in support.scrub("at C:\\Users\\jane\\x", home="C:\\Users\\jane")
-    assert support.scrub("AIzaSyA1234567890abcdefghijklmnop", home="/h") == "AIzaSy…"
+    assert support.scrub("AIzaSyA1234567890abcdefghijklmnop", home="/h") == "AIza…"
+
+
+def test_scrub_catches_keys_with_no_known_start_and_any_case_of_the_home_folder():
+    hexkey = "0123456789abcdef0123456789abcdef"                          # a Mistral / Azure style key
+    assert hexkey not in support.scrub(f"request failed with key {hexkey}", home="/h")
+    assert "hunter2secret" not in support.scrub("api_key=hunter2secret sent", home="/h")
+    assert "Zm9vYmFy" not in support.scrub("Authorization: Zm9vYmFyMTIzNDU2", home="/h")
+    out = support.scrub("at c:\\users\\sam\\AppData\\x.log", home="C:\\Users\\Sam")
+    assert "sam" not in out.lower() and out.startswith("at ~")
+    plain = "2026-12-04 03:25:54.837 INFO app [MainThread] dictation done: total=812ms stt=400ms words=12"
+    assert support.scrub(plain, home="/h") == plain                      # an ordinary line is untouched
 
 
 def test_log_tail_is_last_lines_scrubbed_and_bounded(tmp_path):

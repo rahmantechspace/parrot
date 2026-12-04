@@ -36,6 +36,10 @@ class Store:
             except OSError:
                 pass
             return copy.deepcopy(self.default)
+        if isinstance(self.default, dict) and not isinstance(data, dict):
+            # valid JSON, but not what this file holds ("[]", "null"): as unusable as a corrupt one
+            log.warning("%s does not hold settings; starting from defaults", self.path.name)
+            return copy.deepcopy(self.default)
         if isinstance(self.default, dict) and isinstance(data, dict):
             self.loaded_keys = set(data)
             merged = copy.deepcopy(self.default)

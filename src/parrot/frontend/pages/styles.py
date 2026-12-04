@@ -5,12 +5,10 @@ from __future__ import annotations
 import copy
 import uuid
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit
 
 from parrot import config
-from parrot.apps import KNOWN_APPS
-from parrot.frontend import icons
+from parrot.frontend import icons, widgets
 from parrot.frontend.pages.base import Page
 from parrot.frontend.theme import p
 from parrot.frontend.widgets import Button, Card, Segmented, SettingRow, Toggle, label
@@ -34,7 +32,7 @@ class StylesPage(Page):
         left.add(self.list)
         btns = QHBoxLayout()
         btns.addWidget(Button("New", "secondary", "plus", self._new))
-        btns.addWidget(Button("Reset", "ghost", "refresh", self._reset))
+        btns.addWidget(Button("Reset all…", "ghost", "refresh", self._reset))
         left.add(btns)
         row.addWidget(left, 1)
         self.editor = Card(spacing=10)
@@ -52,8 +50,8 @@ class StylesPage(Page):
         self.apps = QLineEdit()
         self.apps.setPlaceholderText("e.g. outlook, mail, thunderbird")
         e.add(self.apps)
-        e.add(label("Known apps: " + ", ".join(sorted(k for k in KNOWN_APPS if k != "desktop")[:40]) + "…",
-                    "caption", wrap=True))
+        e.add(label("App names as you know them, separated by commas. A browser counts as one app; use the "
+                    "tab titles below to tell its sites apart.", "caption", wrap=True))
         e.add(label("Browser tabs whose title contains", "overline"))
         self.titles = QLineEdit()
         self.titles.setPlaceholderText("e.g. gmail, compose")
@@ -106,6 +104,8 @@ class StylesPage(Page):
         self.instructions.setPlainText(persona.get("instructions", ""))
         self.apps.setText(", ".join(persona.get("apps", [])))
         self.titles.setText(", ".join(persona.get("titles", [])))
+        self.apps.setCursorPosition(0)             # a long list shows its start, not its last word
+        self.titles.setCursorPosition(0)
 
     def _save(self):
         persona = self._cur()
@@ -133,14 +133,17 @@ class StylesPage(Page):
         i = self.list.currentRow()
         ps = self._personas()
         if 0 <= i < len(ps):
+            if not widgets.confirm(self, "Delete style", f"Delete the style “{ps[i].get('name', 'Style')}”?"):
+                return
             del ps[i]
             self.app.personas.save()
             self.refresh()
 
     def _reset(self):
+        if not widgets.confirm(self, "Reset all styles", "Put back Parrot's own styles? Styles you made and "
+                               "changes to the built-in ones will be lost."):
+            return
         self.app.personas.set("personas", copy.deepcopy(config.DEFAULT_PERSONAS))
         self.refresh()
         self.app.refresh_ui()
 
-
-_ = (Qt, QVBoxLayout, QWidget)

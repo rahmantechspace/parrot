@@ -31,6 +31,8 @@ log = logging.getLogger(__name__)
 
 FRAME = int(SAMPLE_RATE * 0.03)       # 30 ms analysis frames
 BACKGROUND_RATIO = 0.3                # speech under ~30% of the user's own level (-10 dB) is background
+MIN_VOICED_FRAMES = 8                 # 240 ms of voice: the least that is taken for a phrase of its own
+TAIL_SPEECH_FRAMES = 3                # 90 ms: enough for the last word of a recording or of a phrase cut for length
 
 
 @dataclass
@@ -66,6 +68,10 @@ class Segmenter:
         self._phrase_voice_time = 0.0  # last voiced frame of the phrase in progress
         self.emitted_voice_time = 0.0  # ...of the phrase just handed to on_segment
         self.voice_level = 0.0         # typical loudness of the user's own (close) speech, learned as they talk
+        # A long phrase was cut and what is in the buffer now is its end. The end can be one short word
+        # ("...to Tom."), so it does not have to be as long as a phrase that stands alone.
+        self._continues = False
+        self.emitted_continues = False  # ...true for the phrase just handed to on_segment
 
     @property
     def threshold(self) -> float:
@@ -117,19 +123,21 @@ class Segmenter:
             self._silence += 1
         dur = len(self._buf) * 0.03
         if self._silence >= c.end_silence_frames:
-            if self._speech >= c.min_speech_frames:
+            if self._speech >= (TAIL_SPEECH_FRAMES if self._continues else c.min_speech_frames):
                 self._emit(self._buf[: len(self._buf) - self._silence + c.tail_frames])
             self._reset()
         elif (dur >= c.soft_max_s and self._silence >= c.soft_cut_frames) or dur >= c.hard_max_s:
             # long run-on speech: cut here and keep listening seamlessly
             self._emit(self._buf)
             self._buf, self._speech, self._silence = [], 0, 0
+            self._continues = True
 
     def _reset(self) -> None:
         self._in_speech = False
         self._onset = 0
         self._buf = []
         self._speech = self._silence = 0
+        self._continues = False
         self._preroll.clear()
 
     @property
@@ -147,6 +155,7 @@ class Segmenter:
         if not frames:
             return
         self.emitted_voice_time = self._phrase_voice_time or time.time()
+        self.emitted_continues = self._continues
         self.on_segment(self._idx, np.concatenate(frames))
         self._idx += 1
 
@@ -155,7 +164,7 @@ class Segmenter:
         if self._pending.size:
             self._frame(np.pad(self._pending, (0, FRAME - self._pending.size)))
             self._pending = np.zeros(0, dtype=np.int16)
-        if self._in_speech and self._speech >= 3:
+        if self._in_speech and self._speech >= TAIL_SPEECH_FRAMES:
             end = len(self._buf) - max(0, self._silence - self.cfg.tail_frames)
             self._emit(self._buf[:end])
         self._reset()
@@ -172,7 +181,8 @@ def speech_level(samples: np.ndarray, threshold: float = SPEECH_THRESHOLD * 2) -
     return float(np.median(voiced)) if voiced.size else 0.0
 
 
-def _looks_like_speech(samples: np.ndarray, threshold: float = SPEECH_THRESHOLD * 2) -> bool:
+def _looks_like_speech(samples: np.ndarray, threshold: float = SPEECH_THRESHOLD * 2,
+                       min_voiced: int = MIN_VOICED_FRAMES) -> bool:
     """Reject phrases that are mostly low-level noise (a common source of Whisper hallucinations)."""
     n = samples.size // FRAME
     if n == 0:
@@ -180,7 +190,7 @@ def _looks_like_speech(samples: np.ndarray, threshold: float = SPEECH_THRESHOLD 
     frames = samples[: n * FRAME].astype(np.float32).reshape(n, FRAME) / 32768.0
     rms = np.sqrt((frames ** 2).mean(axis=1))
     voiced = (rms > threshold).sum()
-    return voiced >= 8 and voiced / n >= 0.2
+    return voiced >= min_voiced and voiced / n >= 0.2
 
 
 @dataclass
@@ -221,6 +231,7 @@ class LiveSession:
         self._next_ordered = 0
         self._cancelled = False
         self.typed: list[str] = []     # pieces already typed while the user speaks (the controller fills it)
+        self.clip: dict = {}           # the user's clipboard while live typing borrows it (the controller's)
         self._loudest = 0.0            # loudest phrase so far = the user's own voice
         self._accepted_voice = 0.0     # when the last phrase accepted as real speech ended
         self._worker = threading.Thread(target=logs.carry(self._run), name="vad", daemon=True)
@@ -244,7 +255,9 @@ class LiveSession:
     def _on_segment(self, idx: int, samples: np.ndarray) -> None:
         if self._cancelled:
             return
-        if not _looks_like_speech(samples):
+        # the end of a phrase that was cut for length may be a single short word
+        tail = self.segmenter.emitted_continues
+        if not _looks_like_speech(samples, min_voiced=TAIL_SPEECH_FRAMES if tail else MIN_VOICED_FRAMES):
             log.info("segment %d skipped: too little voiced audio (background noise)", idx)
             return
         level = speech_level(samples)

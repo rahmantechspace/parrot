@@ -140,3 +140,14 @@ def test_mentions_work_in_teams_and_outlook_on_both_systems():
                 AppContext(process="chrome.exe", title="Chat | Microsoft Teams")):
         assert mentions.supported(ctx), ctx
     assert not mentions.supported(AppContext(process="notepad.exe"))
+
+
+@pytest.mark.parametrize("said", [
+    "Did she mention Ravi yesterday?", "Don't mention Priya in the email.", "The price tag Rs 500 is wrong",
+    "He forgot to mention Arjun Mehta in the notes", "You could tag Sunita if you like"])
+def test_tag_and_mention_inside_a_sentence_are_just_words(said):
+    assert mentions.extract(said) == (said, [])
+
+
+def test_name_first_orders_work_anywhere_in_the_sentence():
+    assert mentions.extract("kal Arjun ko tag karo") == ("kal {{M1}}", ["Arjun"])

@@ -110,14 +110,11 @@ WAKE = {
     "Éparote, quelle est la capitale": "quelle est la capitale",
     "Hallo Parrot, was ist das?": "was ist das?",
     "Hej Parrot, co to jest?": "co to jest?",
-    "Hej parod, jaka jest stolica": "jaka jest stolica",
     "Szia Parrot, mi ez?": "mi ez?",
     "Hei Parrot, ce este?": "ce este?",
     "Ei, parot, care este capitala Australiei?": "care este capitala Australiei?",
     "Эй, Паррот, сделай короче": "сделай короче",
-    "Эй, пород, какая столица Австралии?": "какая столица Австралии?",
     "Привіт, Parrot, що це?": "що це?",
-    "Привіт, Парад, яка столиця Австралії.": "яка столиця Австралії.",
     "Гей, Паррот, зроби": "зроби",
     "嘿，Parrot，把这个改正式一点": "把这个改正式一点",
     "嘿,Parrot澳大利亚的首都是哪里?": "澳大利亚的首都是哪里?",
@@ -135,22 +132,41 @@ WAKE = {
 }
 
 
+# "Parrot" as speech-to-text mishears it: accepted only when the wake word started the recording
+MISHEARD = {
+    "Hej parod, jaka jest stolica": "jaka jest stolica",
+    "Эй, пород, какая столица Австралии?": "какая столица Австралии?",
+    "Привіт, Парад, яка столиця Австралії.": "яка столиця Австралії.",
+    "hi pirate do it": "do it",
+    "Hey parents, make this formal": "make this formal",
+}
+
+
 @pytest.mark.parametrize("text,command", list(WAKE.items()))
 def test_wake_phrase_variants(text, command):
     assert lang.split_wake_phrase(text) == command
+    assert lang.split_wake_phrase(text, called=True) == command
+
+
+@pytest.mark.parametrize("text,command", list(MISHEARD.items()))
+def test_misheard_wake_phrase_counts_only_when_parrot_was_called(text, command):
+    assert lang.split_wake_phrase(text, called=True) == command
+    assert lang.split_wake_phrase(text) is None
+
+
+@pytest.mark.parametrize("text", [
+    "Hi Barrett, thanks for the update.", "Hello parents, the school trip is on Friday.",
+    "OK, parents need to sign the form by Monday.", "Oh, parents are coming this weekend.",
+    "Hey Barot, can you send the file", "OK, Beret is fine", "Привет, парад начнётся в десять",
+    "Ebert said the film was good", "Hebert will join at three"])
+def test_a_greeting_to_a_person_is_dictation_not_the_wake_phrase(text):
+    assert lang.split_wake_phrase(text) is None
 
 
 @pytest.mark.parametrize("text", ["He parrots everything I say", "Oye, pero no me dijiste", "Hallo Peter, wie geht's",
                                   "Hej, jak się masz", "Привіт, як справи", "Hello there", "嘿，你好", "", None])
 def test_no_wake_phrase(text):
     assert lang.split_wake_phrase(text) is None
-
-
-def test_wake_is_superset_of_core():
-    from parrot.backend.core import dictation
-    for t in ["Hey Parrot, make this formal", "ok parrot", "hi pirate do it", "Hello, Parrot! what's up",
-              "hey parrot"]:
-        assert lang.split_wake_phrase(t) == dictation.split_wake_phrase(t)
 
 
 # --------------------------------------------------------------------------- engine: cleanup, quick path, filters
@@ -566,3 +582,69 @@ def test_speakable_localised():
 def test_chunking_splits_cjk_and_danda():
     assert voice.split_chunks("第一句。第二句！第三句？")[0] == "第一句。"
     assert len(tts_cloud.chunk_text("यह पहला वाक्य है और यह काफी लंबा वाक्य है। " * 12)) > 1
+
+
+def test_any_indian_script_is_written_in_english_letters_whoever_recognised_it(ctrl):
+    """Seen live on 5 Dec: one recogniser wrote Kannada and Gujarati speech in English letters and another
+    in their own script, and the second was typed as it came: the rule knew only Hindi, Telugu and Tamil."""
+    from parrot.apps import AppContext
+    from parrot.backend.core import lang
+    from parrot.backend.prompts.dictation import ROMANIZED_INSTRUCTION
+    kannada, gujarati = "ಸರ್ ಚೆನ್ನಾಗಿದಿಯಾ, ಏನ್ ಮಾಡ್ತಾಯಿರಿ.", "કેમ છો કાકા? મજામાં."
+    assert lang.script_of(kannada) == "Kannada" and lang.script_of(gujarati) == "Gujarati"
+    assert lang.has_indic("Good morning, sir. ಚೆನ್ನಾಗಿ ದಿಯಾ") and not lang.has_indic("Good morning sir, kem cho?")
+    ctrl.settings.set("spoken_languages", ["en", "te", "hi"])
+    notes = AppContext(process="notes", bundle_id="com.apple.Notes")
+    for said_text in (kannada, gujarati, "Good morning, sir. ಚೆನ್ನಾಗಿ ದಿಯಾ ಏಮ್ ಚೇಸ್ತುನ್ನಾರಿ, ಊಟ ಆಯ್ಂದಾ?"):
+        plan = ctrl._plan_dictation(said_text, notes, None, [])
+        assert plan["needs_ai"] and plan["quick"] is None             # never typed as it came
+        assert ROMANIZED_INSTRUCTION in plan["system"]
+    assert "Kannada" in ROMANIZED_INSTRUCTION and "any other Indian script" in ROMANIZED_INSTRUCTION
+    assert "any other Indian script" in ctrl._stt_hint(notes)          # the recogniser is asked too
+
+    class Seg:
+        def __init__(self, text):
+            self.text = text
+    assert ctrl._off_language([Seg(kannada)])                         # and asked again when it did not listen
+    ctrl.settings.set("spoken_languages", ["en", "hi"])               # one Indian language chosen: Kannada is
+    assert lang.resolve(kannada, ctrl.settings) is None               # still not taken for misheard Hindi
+    ctrl.rules.code_switching = "native"                              # the user wants the real scripts
+    plan = ctrl._plan_dictation(kannada, notes, None, [])
+    assert not plan["system"] or ROMANIZED_INSTRUCTION not in plan["system"]
+    assert not ctrl._off_language([Seg(kannada)])
+
+
+def test_a_model_that_leaves_the_script_is_asked_once_more_for_latin_letters(ctrl, monkeypatch):
+    """Seen live on 5 Dec: one of two identical requests came back in Malayalam script."""
+    asked = []
+
+    def chat(job, system, user, **_kw):
+        asked.append(system)
+        return "Njan nale officil varam."
+    monkeypatch.setattr(ctrl.router, "chat", chat)
+    malayalam = "ഞാൻ നാളെ ഓഫീസിൽ വരാം"
+    assert ctrl._in_latin_letters(malayalam, malayalam) == "Njan nale officil varam."
+    assert len(asked) == 1 and "Do not translate" in asked[0]
+    assert ctrl._in_latin_letters("Njan nale varam.", malayalam) == "Njan nale varam." and len(asked) == 1
+    monkeypatch.setattr(ctrl.router, "chat", lambda *a, **k: malayalam)       # still in the script: keep the first
+    assert ctrl._in_latin_letters(malayalam, malayalam) == malayalam
+    ctrl.rules.code_switching = "native"                                      # the user wants the script
+    monkeypatch.setattr(ctrl.router, "chat", chat)
+    assert ctrl._in_latin_letters(malayalam, malayalam) == malayalam and len(asked) == 1
+
+
+def test_a_recogniser_that_ignores_the_script_request_is_not_asked_twice_for_ever(ctrl):
+    """Seen live on 5 Dec with OpenAI: 11 of 11 dictations were recognised twice and came back in the same
+    script, 1 to 3.5 s later each; the clean-up wrote them in English letters either way."""
+    class Seg:
+        def __init__(self, text):
+            self.text = text
+    ctrl.settings.set("spoken_languages", ["en", "te", "hi"])
+    telugu, tamil = [Seg("ఏం సార్ ఎన్ని సార్లు ఫోన్ చేయాలి")], [Seg("என்ன சார், என்ன பண்றீங்க?")]
+    assert ctrl._off_language(telugu) == "script" and ctrl._off_language(tamil) == "script"
+    ctrl._script_again_failed = 2                                   # asked twice, the script came back twice
+    assert ctrl._off_language(telugu) == "" and ctrl._off_language(tamil) == ""
+    pieces = [Seg("काय सर, काय झालं?"), Seg("सकाली."), Seg("तुमी.")]
+    assert ctrl._off_language(pieces) == "script"                   # several phrases: one clip mends cut words
+    assert ctrl._off_language([Seg("встреча завтра в три")]) == "language"      # really another language
+    assert ctrl._off_language([Seg("Good morning sir, kem cho?")]) == ""

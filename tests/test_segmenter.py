@@ -68,3 +68,18 @@ def test_a_long_phrase_is_cut_between_words_not_inside_one():
     between_words = np.concatenate([silence(0.3), tone(6.1), silence(0.15), tone(2.0), silence(0.6)])
     segs = run(between_words)
     assert len(segs) == 2 and sum(s.size for _, s in segs) / SR >= 8.2      # cut at the gap, nothing dropped
+
+
+def test_a_short_last_word_after_a_long_phrase_is_kept():
+    """Six seconds of speech, a tiny gap (the phrase is cut there for length), then "...to Tom." """
+    from parrot.backend.voice.stt.pipeline import TAIL_SPEECH_FRAMES, _looks_like_speech
+    audio = np.concatenate([silence(0.5), tone(6.1), silence(0.12), tone(0.2), silence(0.8)])
+    segs = run(audio, flush=False)
+    assert [i for i, _ in segs] == [0, 1]
+    tail = segs[1][1]
+    assert tail.size / SR < 1.0 and _looks_like_speech(tail, min_voiced=TAIL_SPEECH_FRAMES)
+
+
+def test_a_blip_on_its_own_is_still_ignored_after_a_long_phrase_has_ended():
+    audio = np.concatenate([silence(0.5), tone(6.1), silence(1.0), tone(0.1), silence(1.0)])
+    assert len(run(audio)) == 1

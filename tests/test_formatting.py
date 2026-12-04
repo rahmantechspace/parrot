@@ -33,6 +33,17 @@ def test_cf_html_offsets_point_at_the_fragment():
     assert raw[start:end] == b"<div>Hi</div>"
 
 
+def test_copied_files_are_packed_the_way_windows_keeps_them():
+    import struct
+
+    from parrot.backend.core.richtext import dropfiles_bytes
+    data = dropfiles_bytes(("C:\\a.txt", "C:\\dir\\b c.png"))
+    offset, _x, _y, _nc, wide = struct.unpack("<IiiII", data[:20])
+    assert (offset, wide) == (20, 1)
+    names = data[20:].decode("utf-16-le")
+    assert names == "C:\\a.txt\0C:\\dir\\b c.png\0\0"          # each name ends with a zero, the list with one more
+
+
 @windows_only
 def test_rich_editors_are_chromium_windows_only():
     from parrot.backend.platform.windows import input as winctx
@@ -74,6 +85,34 @@ def test_a_space_after_a_mention_chip_is_typed_not_pasted():
     mentions.insert("Dear {{M1}},\n\nHello", ["Meera Agarwal"], paste=lambda s: log.append(("paste", s)),
                     type_text=lambda s: log.append(("type", s)), picker=Picker(), settle=0)
     assert log[-1] == ("paste", ",\n\nHello")           # punctuation right after the chip: no extra space
+
+
+@windows_only
+def test_a_copied_picture_survives_a_paste_by_parrot():
+    """A screenshot on the clipboard, then Parrot borrows the clipboard for its text: the picture comes back."""
+    import struct
+
+    import win32clipboard
+    import win32con
+
+    from parrot.backend.platform.windows import input as winctx
+    dib = struct.pack("<IiiHHIIiiII", 40, 1, 1, 1, 32, 0, 4, 0, 0, 0, 0) + b"\x10\x20\x30\xff"   # one pixel
+    win32clipboard.OpenClipboard()
+    win32clipboard.EmptyClipboard()
+    win32clipboard.SetClipboardData(win32con.CF_DIB, dib)
+    win32clipboard.CloseClipboard()
+    saved = winctx.save_clipboard()
+    assert saved and saved[0][0] == win32con.CF_DIB
+    assert winctx.set_clipboard_text("dictated words", private=True)
+    assert winctx.get_clipboard_text() == "dictated words"
+    assert winctx.restore_clipboard(saved)
+    win32clipboard.OpenClipboard()
+    try:
+        assert win32clipboard.GetClipboardData(win32con.CF_DIB) == dib
+        assert not win32clipboard.IsClipboardFormatAvailable(win32con.CF_UNICODETEXT)
+    finally:
+        win32clipboard.CloseClipboard()
+    assert winctx.restore_clipboard([]) and winctx.save_clipboard() == []      # empty stays empty
 
 
 @windows_only

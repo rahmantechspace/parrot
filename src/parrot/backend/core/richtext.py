@@ -33,6 +33,14 @@ def text_to_html(text: str) -> str:
     return "<div>" + "".join(out) + "</div>"
 
 
+def dropfiles_bytes(paths) -> bytes:
+    """Copied files as Windows keeps them on the clipboard (CF_HDROP): a DROPFILES header, then the paths as
+    UTF-16, each ended by a zero, and one more zero to end the list."""
+    import struct
+    header = struct.pack("<IiiII", 20, 0, 0, 0, 1)        # names start at byte 20; fWide = 1
+    return header + "".join(p + "\0" for p in paths).encode("utf-16-le") + b"\0\0"
+
+
 def cf_html_bytes(fragment: str) -> bytes:
     """Wrap an HTML fragment in the Windows "HTML Format" clipboard header (byte offsets)."""
     head = ("Version:0.9\r\nStartHTML:{0:010d}\r\nEndHTML:{1:010d}\r\n"

@@ -16,7 +16,7 @@ import time
 from parrot import logs
 from parrot.apps import AppContext, is_chat
 from parrot.backend.ai import POLISH, AIError, NetworkError, NoProviderError
-from parrot.backend.core import actions, cleanup, dictionary, lang, launcher, workplace
+from parrot.backend.core import actions, assistant, cleanup, dictionary, lang, launcher, workplace
 from parrot.backend.core.assistant import (
     addressed_to_parrot,
 )
@@ -25,13 +25,15 @@ from parrot.backend.core.lang import split_wake_phrase
 from parrot.backend.core.state import INDIC_SCRIPTS
 from parrot.backend.integrations import mentions, sheets
 from parrot.backend.platform.base import InsertResult
-from parrot.backend.prompts.dictation import polish_prompt
+from parrot.backend.prompts.dictation import IN_LATIN_LETTERS, polish_prompt
 from parrot.backend.voice.stt import hygiene
 from parrot.backend.voice.stt.audio import SAMPLE_RATE, has_speech, to_wav, trim_silence
 from parrot.logs import said
 
 log = logging.getLogger(__name__)
 
+REVISE_WITHIN_S = 120            # plain dictation: "change it" is about the last text only this soon after
+SCRIPT_AGAIN_TRIES = 2        # a recogniser that ignored "write it in English letters" this often is not asked again
 
 
 class Dictation(Commands):
@@ -69,9 +71,7 @@ class Dictation(Commands):
                 else:
                     log.info("session ended: ok after %dms", took_ms)
                 self.processing_sid = None
-                if self._live_clip_saved is not None:
-                    saved, self._live_clip_saved = self._live_clip_saved, None
-                    threading.Timer(1.0, lambda: self.platform.set_clipboard(saved)).start()
+                self._give_clipboard_back(live)
 
     def _keep_for_later(self, samples, target) -> None:
         if has_speech(samples):
@@ -119,13 +119,16 @@ class Dictation(Commands):
         self._last_segments = [s.text for s in result.segments if s.text] if result else []
         hint, codes = self._stt_hint(self.target), lang.spoken_languages(self.settings)
         if result and not result.failed and result.text.strip():
-            if not self._off_language(result.segments):
+            again = self._off_language(result.segments)
+            if not again:
                 return result.text, len(result.segments)
-            log.info("a phrase came back in an unexpected language; re-transcribing the whole clip")
+            log.info("a phrase came back in an unexpected %s; re-transcribing the whole clip", again)
             self._last_segments = []
             try:
                 raw = hygiene.strip_noise_phrases(self.router.transcribe(to_wav(trim_silence(samples)), hint, codes,
                                                                         timeout=60))
+                if again == "script":                    # did asking again get Latin letters? see _off_language
+                    self._script_again_failed = self._script_again_failed + 1 if lang.has_indic(raw) else 0
                 if raw.strip():
                     return raw, 1
             except AIError as e:
@@ -150,22 +153,30 @@ class Dictation(Commands):
         self._recent_lang[self._conversation_key(target)] = (code, now)
         self._recent_lang["*"] = (code, now)
 
-    def _off_language(self, segments) -> bool:
+    def _off_language(self, segments) -> str:
+        """Should the whole clip be recognised again? "language": a phrase is in a language the user does not
+        speak. "script": it is in an Indian script and the user writes in English letters. "": no.
+
+        Asking again for the script only helps a recogniser that follows the request. One that never does
+        (seen on 5 Dec: 11 dictations out of 11 came back in the same script, 1 to 3.5 s later, and the
+        clean-up put them into English letters anyway) is not asked again after two tries, unless the speech
+        came in several phrases: recognising those as one clip still mends words cut at the pauses."""
         spoken = set(lang.spoken_languages(self.settings))
         if not spoken:
-            return False
+            return ""
         allowed = spoken | {"en"}
         romanizing = any(c in INDIC_SCRIPTS and self.rules.romanize(c) for c in spoken)
-        for seg in segments:
-            t = (getattr(seg, "text", "") or "").strip()
-            if not t:
-                continue
-            if romanizing and lang.script_of(t) in ("Devanagari", "Telugu", "Tamil"):
-                return True
+        texts = [t for t in ((getattr(seg, "text", "") or "").strip() for seg in segments) if t]
+        script = False
+        for t in texts:
             code = lang.detect(t, include_unsupported=True)
             if code and code not in allowed and (not romanizing or any(ord(ch) > 127 for ch in t)):
-                return True
-        return False
+                if not (romanizing and lang.script_of(t) in lang.INDIC):
+                    return "language"
+            script = script or (romanizing and lang.script_of(t) in lang.INDIC)
+        if script and (len(texts) > 1 or self._script_again_failed < SCRIPT_AGAIN_TRIES):
+            return "script"
+        return ""
 
     def _process_inner(self, samples, mode, target: AppContext, live, released, wake=False) -> None:
         spoken_s = samples.size / SAMPLE_RATE
@@ -191,7 +202,7 @@ class Dictation(Commands):
         live_typed = live_typed and bool(live.typed)
         mem = self.memory.data
         if mode == "dictate" and not live_typed:
-            spoken_command = split_wake_phrase(raw)
+            spoken_command = split_wake_phrase(raw, called=wake)
             if spoken_command is not None:
                 if not spoken_command:
                     self.ui.show("info", "Yes?", "Say what you'd like after “Hey Parrot”", duration=2.5)
@@ -205,6 +216,8 @@ class Dictation(Commands):
                 mode = "command"
             elif not wake and self._request_on_selection(raw, target):
                 mode = "command"                 # text is selected and this is an instruction about it
+            elif not wake and self._revises_last(raw, target):
+                mode = "command"                 # "change it to Friday": about the text Parrot just typed
             elif sheets.is_spreadsheet(target) and actions.parse_action(raw) is None and sheets.looks_like_request(raw):
                 mode = "command"
         if not live_typed and (wake or mode == "command"):
@@ -214,6 +227,8 @@ class Dictation(Commands):
                 if literal is None:
                     return
                 result = self.platform.insert_text(literal, restore=self._restore(), ctx=target)
+                if result == InsertResult.OK:
+                    self._remember_insert(literal, target)
                 self._finish_dictation(target, persona, raw, literal, spoken_s, released, stt_ms, 0, "literal", result)
                 return
         if not live_typed:
@@ -226,6 +241,7 @@ class Dictation(Commands):
             return
         if live_typed:
             text = "".join(live.typed).strip()
+            self._remember_insert(text, target)
             self._finish_dictation(target, persona, raw, text, spoken_s, released, stt_ms, 0, "live")
             return
 
@@ -248,6 +264,8 @@ class Dictation(Commands):
                 how = route
                 if not text:
                     text, how = cleanup.basic_cleanup(raw, self.settings.get("remove_fillers", True)), "raw"
+                else:
+                    text = self._in_latin_letters(text, raw)
             except NetworkError:
                 raise
             except AIError as e:
@@ -261,9 +279,13 @@ class Dictation(Commands):
             text = cleanup.fit_field(text, self.field_at_start)   # no full stop in an address bar / search box
         safe = self._work_safe(text, target)
         if safe is None:
+            # held back from this app, not thrown away: it is in History and "paste last" brings it back
+            self._record("dictate", target.label, persona, raw, text, spoken_s, len(text.split()), stt_ms=stt_ms,
+                         polish_ms=polish_ms, total_ms=int((time.perf_counter() - released) * 1000), via="held")
             return
         text = safe
         if tag_names:
+            self._writes += 1
             self._insert_with_mentions(text, tag_names, target)
             shown = mentions.display(mentions.repair(text, len(tag_names)), tag_names)
             self._finish_dictation(target, persona, mentions.display(raw, tag_names), shown, spoken_s, released,
@@ -271,6 +293,7 @@ class Dictation(Commands):
             return
         result = self.platform.insert_text(text, restore=self._restore(), ctx=target)
         if result == InsertResult.OK:
+            self._remember_insert(text, target)
             self._watch_edits(text, target)
         self._finish_dictation(target, persona, raw, text, spoken_s, released, stt_ms, polish_ms, how, result)
 
@@ -290,16 +313,8 @@ class Dictation(Commands):
         language = lang.resolve(raw, self.settings)
         out_lang = self.settings.get("output_language") or "Same as spoken"
         translating = out_lang != "Same as spoken"
-        addendum = self.rules.prompt_addendum(target, language=language, output_language=out_lang if translating else None)
-        level = workplace.tier(target)
-        if level == "formal":
-            addendum = _join(addendum, workplace.prompt_rule(level, app))
-        if tag_names:
-            addendum = _join(addendum, mentions.prompt_rule(len(tag_names)))
-        if workplace.is_email(target):
-            addendum = _join(addendum, workplace.signoff_rule(self.signoff_name(),
-                                                              self.settings.get("signoff_closing") or "",
-                                                              bool(self.settings.get("signoff_always"))))
+        addendum = self._writing_rules(target, language, output_language=out_lang if translating else None, text=raw,
+                                       extra=mentions.prompt_rule(len(tag_names)) if tag_names else "")
         snippet = dictionary.match_snippet(raw, mem.get("snippets"))
         ai_on = bool(self.settings.get("ai_polish", True)) and self.router.can(POLISH)
         quick = None
@@ -316,6 +331,21 @@ class Dictation(Commands):
             user = f"<transcript>\n{raw}\n</transcript>"
         return {"raw": raw, "tag_names": tag_names, "snippet": snippet, "quick": quick, "needs_ai": needs_ai,
                 "system": system, "user": user}
+
+    def _in_latin_letters(self, text: str, raw: str) -> str:
+        """The clean-up was told to write this in English letters and now and then a model leaves it in its own
+        script (seen with Malayalam on 5 Dec). Ask once more, for that alone; what comes back is used only if
+        it really is in Latin letters."""
+        translating = (self.settings.get("output_language") or "Same as spoken") != "Same as spoken"
+        if translating or not lang.has_indic(text) or not self.rules.romanize(lang.resolve(raw, self.settings), raw):
+            return text
+        log.info("the clean-up left an Indian script in the text; asking for Latin letters once more")
+        try:
+            again = self.router.chat(POLISH, IN_LATIN_LETTERS, text, max_tokens=2000, timeout=20).strip()
+        except AIError as e:
+            log.warning("could not get the text in Latin letters: %s", e)
+            return text
+        return again if again and not lang.has_indic(again) else text
 
     def _polish(self, system: str, user: str) -> tuple[str, str]:
         """The AI clean-up. If it was already started for exactly this text during the user's pause, take that
@@ -373,11 +403,10 @@ class Dictation(Commands):
     def _screen_question(self, raw: str, target: AppContext) -> bool:
         """"what do you see on my screen?" without the wake phrase. Not in chats: there it is a message to the
         person you are sharing your screen with. In an email it is for Parrot."""
-        from parrot.backend.core.assistant import _ABOUT_SCREEN, _SCREEN_TASK
-        if not _ABOUT_SCREEN.search(raw or "") or len((raw or "").split()) < 3:
+        if not assistant.asks_about_screen(raw) or len((raw or "").split()) < 3:
             return False
         # in a chat, "can you see my screen?" is for the colleague; "...can you summarize it?" is for Parrot
-        return not is_chat(target) or bool(_SCREEN_TASK.search(raw or ""))
+        return not is_chat(target) or assistant.screen_task(raw)
 
     def _request_on_selection(self, raw: str, target: AppContext) -> bool:
         """Selected text + "can you create action items here?" / "make it formal": a command on the selection,
@@ -396,6 +425,27 @@ class Dictation(Commands):
                  "command" if n >= 3 else "typed (nothing selected)")
         return n >= 3
 
+    def _revises_last(self, raw: str, target: AppContext) -> bool:
+        """Nothing selected and "change it to Friday" / "make it shorter" / "try again" right after Parrot typed
+        here: the earlier text is selected, so the instruction is carried out on it. When that text cannot be
+        selected (the cursor moved, the app doesn't allow it), the words are typed, as always."""
+        from parrot.backend.core.assistant import revision_request
+        if not self.settings.get("revise_last", True) or not revision_request(raw, strict=True):
+            return False
+        if actions.parse_action(raw) is not None or actions.literal_text(raw) is not None:
+            return False
+        earlier = self._last_insert_in(target, REVISE_WITHIN_S)
+        if not earlier:
+            return False
+        try:
+            found = self.platform.select_last_insert(earlier, target)
+        except Exception:
+            log.debug("selecting the earlier text failed", exc_info=True)
+            found = False
+        log.info("instruction about the last text %s: %d chars -> %s", said(raw, 50), len(earlier),
+                 "command" if found else "typed (earlier text not found at the cursor)")
+        return found
+
     def _question_for_parrot(self, raw: str, target: AppContext) -> bool:
         if is_chat(target) or workplace.is_email(target):
             return False
@@ -411,6 +461,7 @@ class Dictation(Commands):
             return
         tagged, missed = mentions.insert(text, names, paste=self.platform.paste_plain,
                                          type_text=self.platform.type_text, picker=picker)
+        log.info("mentions in %s: %d tagged, %d left as text", target.label, len(tagged), len(missed))
         if missed:
             self.ui.show("info", f"Couldn't tag {', '.join(missed)}", "Left as @name. Pick them from the list",
                          duration=5)
@@ -445,8 +496,10 @@ class Dictation(Commands):
         if "terminal" in target.categories:
             return                                   # a terminal's "text field" is its whole scrollback
 
+        mark = self._writes                          # Parrot's own later changes are not the user's corrections
+
         def region():
-            if self.rec is not None:
+            if self.rec is not None or self._writes != mark:
                 return None
             now_ctx = self.platform.foreground()
             if now_ctx.key != target.key:
@@ -464,6 +517,8 @@ class Dictation(Commands):
             for delay in (11, 30):
                 time.sleep(delay)
                 edited = region()
+                if self._writes != mark:
+                    return                           # Parrot typed, rewrote or undid something here meanwhile
                 if edited is None or edited == base:
                     continue
                 fixes = [f for f in dictionary.learn_from_edit(base, edited)
@@ -520,13 +575,8 @@ class Dictation(Commands):
         target = self.platform.foreground()
         safe = self._work_safe(last["text"], target)
         if safe:
+            self._writes += 1
             self._insert_problem(self.platform.insert_text(safe, restore=self._restore(), ctx=target))
-
-
-def _join(a: str, b: str) -> str:
-    if not b:
-        return a
-    return (a + "\n\n" if a else "") + b
 
 
 def edited_version(inserted: str, field_text: str) -> str | None:

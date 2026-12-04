@@ -21,8 +21,12 @@ MAX_URL = 7000                 # browsers and GitHub accept ~8 KB; keep the pre-
 LOG_LINES = 40
 LOG_CHARS = 3500
 
+# Keys with a known start, then anything long and random: some providers' keys (Mistral, Azure, a company's own
+# endpoint) are plain hex or letters and digits with no prefix to go by.
 _KEY = re.compile(r"\b(sk-[A-Za-z0-9_-]{8,}|sk_[A-Za-z0-9_-]{8,}|gsk_[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{20,}|"
                   r"xai-[A-Za-z0-9_-]{8,}|sk-or-[A-Za-z0-9_-]{8,}|Bearer\s+[A-Za-z0-9._-]{12,})")
+_LABELLED = re.compile(r"(?i)\b((?:api[-_ ]?key|authorization|token|secret|password)\s*[:=]\s*)[\"']?[^\s\"',;]{6,}")
+_RANDOM = re.compile(r"(?<![A-Za-z0-9])(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{32,}(?![A-Za-z0-9])")
 
 
 def newer(a: str, b: str) -> bool:
@@ -106,9 +110,12 @@ def scrub(text: str, home: str | None = None) -> str:
     """Take the user's home folder (their username) and anything that looks like an API key out of `text`."""
     home = home if home is not None else str(Path.home())
     if home and len(home) > 3:
+        # any case: Windows paths are written "C:\\Users\\Sam" in one place and "c:\\users\\sam" in another
         for h in {home, home.replace("\\", "/"), home.replace("/", "\\")}:
-            text = text.replace(h, "~")
-    return _KEY.sub(lambda m: m.group(0)[:6] + "…", text)
+            text = re.sub(re.escape(h), "~", text, flags=re.IGNORECASE)
+    text = _KEY.sub(lambda m: m.group(0)[:4] + "…", text)
+    text = _LABELLED.sub(lambda m: m.group(1) + "…", text)
+    return _RANDOM.sub("…", text)
 
 
 def log_tail(path, lines: int = LOG_LINES, max_chars: int = LOG_CHARS) -> str:

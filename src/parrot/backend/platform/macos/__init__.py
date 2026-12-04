@@ -169,6 +169,27 @@ class MacPlatform(Platform):
         from parrot.backend.platform.macos.input import set_clipboard_text
         return set_clipboard_text(text, html)
 
+    def extend_selection(self, chars: int) -> bool:
+        from parrot.backend.platform.macos.input import SHIFT, send_key_repeat, wait_for_hands_off
+        if not ax.trusted() or not chars:
+            return False
+        wait_for_hands_off()
+        return send_key_repeat("left" if chars > 0 else "right", SHIFT, abs(chars))
+
+    def collapse_selection(self) -> bool:
+        from parrot.backend.platform.macos.input import send_key
+        return ax.trusted() and send_key("right")
+
+    def select_last_insert(self, text, ctx=None) -> bool:
+        # Accessibility can select the exact range with no key presses; apps that don't allow it get the keys.
+        if ax.trusted():
+            try:
+                if ax.select_before_caret(ax.focused_element(ctx.pid if ctx else None), text):
+                    return True
+            except Exception:
+                log.debug("select through Accessibility failed", exc_info=True)
+        return super().select_last_insert(text, ctx)
+
     def send_key_action(self, action: str) -> bool:
         from parrot.backend.platform.macos.input import KEY_ACTIONS, send_key, wait_for_hands_off
         spec = KEY_ACTIONS.get(action)

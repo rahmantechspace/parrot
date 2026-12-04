@@ -234,6 +234,40 @@ def set_selected_text(el, text: str) -> bool:
     return ok and set_attr(el, AS.kAXSelectedTextAttribute, text)
 
 
+def _units(text: str) -> int:
+    """Length in UTF-16 units, which is how Accessibility counts (an emoji is two)."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def select_before_caret(el, text: str) -> bool:
+    """Select `text` where it ends at the insertion point (spaces and line breaks may differ, and white space
+    may follow it). True only when the app then reports exactly that text as selected."""
+    import re
+    words = text.split()
+    val = value(el)
+    cf = _cfrange(attr(el, AS.kAXSelectedTextRangeAttribute))
+    if not words or not val or cf is None or cf[1] != 0:
+        return False
+    head = val.encode("utf-16-le")[:cf[0] * 2].decode("utf-16-le", "ignore")
+    found = None
+    for m in re.finditer(r"\s+".join(re.escape(w) for w in words), head):
+        if not head[m.end():].strip():
+            found = m
+    if found is None:
+        return False
+    try:
+        rng = AS.AXValueCreate(AS.kAXValueCFRangeType,
+                               AS.CFRangeMake(_units(head[:found.start()]), _units(found.group(0))))
+        if set_attr(el, AS.kAXSelectedTextRangeAttribute, rng) and \
+                " ".join((selected_text(el) or "").split()) == " ".join(words):
+            return True
+        set_attr(el, AS.kAXSelectedTextRangeAttribute,
+                 AS.AXValueCreate(AS.kAXValueCFRangeType, AS.CFRangeMake(cf[0], 0)))     # as it was
+    except Exception:
+        log.debug("select_before_caret failed", exc_info=True)
+    return False
+
+
 def role(el) -> str:
     return str(attr(el, AS.kAXRoleAttribute) or "")
 

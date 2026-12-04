@@ -142,3 +142,16 @@ def test_excel_block_address_and_applescript_literals():
     assert block_address("B3", [["x"]]) == "B3:B3"
     assert block_address("B3", []) is None and block_address("3B", rows) is None
     assert _as_literal('say "hi"') == '"say \\"hi\\""' and _as_literal(None) == '""' and _as_literal(12) == '"12"'
+
+
+def test_an_excel_cell_with_a_line_break_or_a_tab_stays_one_cell():
+    """The script that reads the selection, run on a made-up value (no Excel needed)."""
+    import subprocess
+
+    from parrot.backend.platform.macos import automation
+    script = ('set addr to "$B$2:$C$3"\n'
+              'set v to {{"line one" & linefeed & "line two", 12.0}, {"a" & tab & "b", "=SUM(B2)"}}\n'
+              + automation._READ_VALUES)
+    out = subprocess.run(["/usr/bin/osascript", "-e", script], capture_output=True, text=True, timeout=20).stdout
+    rows, addr = automation.parse_selection(out.rstrip("\n"))
+    assert addr == "B2" and rows == [["line one line two", "12"], ["a b", "=SUM(B2)"]]

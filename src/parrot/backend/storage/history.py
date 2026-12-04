@@ -29,7 +29,7 @@ log = logging.getLogger(__name__)
 
 DAY_S = 24 * 3600
 PRUNE_EVERY_S = 6 * 3600                # old entries are cleared at start and then at most this often
-KEEP_CHOICES = {7: "1 week", 30: "1 month", 90: "3 months", 365: "1 year", 0: "For ever"}   # Settings order
+KEEP_CHOICES = {7: "1 week", 30: "1 month", 90: "3 months", 365: "1 year", 0: "Forever"}   # Settings order
 DEFAULT_KEEP_DAYS = 90
 _COLUMNS = ("id", "ts", "mode", "app", "raw", "text")      # searched or sorted on; everything else is in `more`
 
@@ -59,10 +59,27 @@ class History:
         self.keep_days = int(keep_days or 0)
         self._lock = threading.RLock()
         self._pruned_at = 0.0
-        self._db = database.connect(self.path, MIGRATIONS)
+        self._db = self._open()
         if legacy_json is not None:
             self._import_json(Path(legacy_json))
         self.prune()
+
+    def _open(self) -> sqlite3.Connection:
+        """Open the database. A file that cannot be read as one (damaged by a crash or a full disk) must not
+        stop Parrot from starting: it is put aside as `history.db.broken` and a new, empty history begins."""
+        try:
+            return database.connect(self.path, MIGRATIONS)
+        except sqlite3.OperationalError:
+            raise                 # locked by another running Parrot, no disk space, no access: the file is fine
+        except sqlite3.DatabaseError:
+            if not self.path.exists():
+                raise
+            log.exception("history: %s cannot be read; it is kept as %s.broken and a new one is started",
+                          self.path.name, self.path.name)
+            self.path.replace(self.path.with_name(self.path.name + ".broken"))
+            for extra in ("-wal", "-shm"):
+                self.path.with_name(self.path.name + extra).unlink(missing_ok=True)
+            return database.connect(self.path, MIGRATIONS)
 
     # ------------------------------------------------------------------ writing
     def add(self, entry: dict) -> dict:
@@ -83,11 +100,18 @@ class History:
     def delete(self, entry_id: str) -> None:
         with self._lock:
             self._db.execute("DELETE FROM entries WHERE id = ?", (entry_id,))
+            self._forget_log()
 
     def clear(self) -> None:
         with self._lock:
             self._db.execute("DELETE FROM entries")
             self._db.execute("VACUUM")                       # the text is gone from the file too, not just hidden
+            self._forget_log()
+
+    def _forget_log(self) -> None:
+        """Deleted text also sits in the write-ahead file beside the database until it is folded in. Fold it in
+        and empty that file, so "deleted" is true for everything on disk."""
+        self._db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def prune(self, keep_days: int | None = None) -> int:
         """Delete entries older than `keep_days` (default: this history's own setting). -> how many went."""
@@ -99,6 +123,8 @@ class History:
         with self._lock:
             gone = self._db.execute("DELETE FROM entries WHERE ts < ?", (time.time() - self.keep_days * DAY_S,)).rowcount
         if gone:
+            with self._lock:
+                self._forget_log()
             log.info("history: %d entries older than %d days deleted", gone, self.keep_days)
         return gone
 

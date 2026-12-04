@@ -1,6 +1,6 @@
 # Parrot 2.0 — Status
 
-_Last updated: 2 Dec 2026_
+_Last updated: 4 Dec 2026_
 
 Parrot 2.0 is a **vendor-neutral, cross-platform** voice dictation app for **Windows and macOS**, with a premium
 Qt UI.
@@ -8,10 +8,19 @@ Qt UI.
 ## Where we are
 
 **Phase 5 of 5: hardening and shipping (~88% of the whole build).** The app builds, installs and runs on macOS;
-938 automated tests pass. GitHub Actions (CI and releases) are started by hand. What is left before a public
+1,086 automated tests pass. GitHub Actions (CI and releases) are started by hand. What is left before a public
 release is tracked in [`CHECKLIST.md`](CHECKLIST.md).
 
-**Latest (26 Nov), on the `restructure` branch:** a full audit of the AI pipeline, voice in and out,
+**Latest (4 Dec), on the `restructure` branch:** a pre-launch audit of the whole tree (every source file read
+by an independent reviewer, the release setup checked by hand) and its fixes. About 60 findings; the ones that
+would have reached users on day one are fixed and each has a test: dictation losing or misreading ordinary
+sentences, the first-run dead end, settings pages wiping unsaved edits, three privacy promises that were not
+fully kept, the Windows clipboard and terminal problems, and the router's error classification. The full list
+is in `CHANGELOG.md` (4 Dec entries) and `CHECKLIST.md`, section 9. The Windows fixes are written against the
+documented API and have a test that runs on Windows CI; like the rest of the Windows backend they have not
+run on a real PC yet.
+
+**26 Nov, on the `restructure` branch:** a full audit of the AI pipeline, voice in and out,
 logs and release setup.
 - **Answers are streamed.** The card shows the first words while the rest is written (OpenAI-style servers,
   Gemini and Claude); failover still works mid-request and the card only ever shows one coherent answer.
@@ -79,7 +88,7 @@ focused field). Never enabled in normal runs. Tests cannot post real key events 
 ```bash
 cd parrot
 .venv/bin/python -m parrot              # run from source
-.venv/bin/python -m pytest              # 938 tests, ~35 s, silent, no network
+.venv/bin/python -m pytest              # 1,086 tests, ~40 s, silent, no network
 .venv/bin/python scripts/build.py       # tests -> dist/Parrot.app + dist/Parrot-2.0.0.dmg (on Windows: installer)
 ```
 
@@ -147,7 +156,7 @@ cd parrot
       bug hunts when you're away, perch nest on Windows / notch-less Macs; every one has a switch in Settings
 
 ### Ship
-- [x] 938 tests (logic, controller on fakes, UI offscreen in light + dark)
+- [x] 1,086 tests (logic, controller on fakes, UI offscreen in light + dark)
 - [x] PyInstaller builds: `Parrot.app` (147 MB) + `.dmg` (74 MB) verified locally; Windows installer (Inno Setup)
 - [x] GitHub Actions: CI on macOS + Windows and release builds, both started by hand only (no automatic runs)
 - [ ] Code signing / notarization (needs Apple Developer ID and a Windows certificate; hooks are ready)

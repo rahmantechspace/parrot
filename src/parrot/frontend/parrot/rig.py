@@ -18,7 +18,7 @@ import random
 from dataclasses import dataclass, field
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
 
 STATES = ("idle", "listening", "talking", "thinking", "flying", "happy", "confused", "paused")
 
@@ -531,4 +531,4 @@ class ParrotRig:
         g.restore()
 
 
-__all__ = ["ParrotRig", "STATES", "QBrush"]
+__all__ = ["ParrotRig", "STATES"]

@@ -42,7 +42,8 @@ def parse_combo(combo: str, allow_bare: bool = False) -> tuple[frozenset, str]:
     if key is None:
         raise HotkeyError("Add a main key (e.g. Space), not only modifiers")
     if not mods and key not in FUNCTION_KEYS and not allow_bare:
-        raise HotkeyError("Add a modifier (Ctrl, Option, Shift…) so normal typing isn't affected")
+        keys = "Ctrl, Option, Shift…" if sys.platform == "darwin" else "Ctrl, Shift…"
+        raise HotkeyError(f"Add a modifier ({keys}) so normal typing isn't affected")
     return frozenset(mods), key
 
 

@@ -79,7 +79,7 @@ def _keyring():
         return keyring
     except Exception as e:
         if _keyring_ok is None:
-            log.warning("OS keychain unavailable (%s); API keys are kept for this session only", e)
+            log.warning("OS keychain unavailable (%s); API keys are kept in Parrot's private key file", e)
         _keyring_ok = False
         return None
 

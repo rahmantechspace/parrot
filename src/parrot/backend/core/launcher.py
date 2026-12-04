@@ -48,10 +48,12 @@ _SEARCH_SITES = {
     "stack overflow": "https://stackoverflow.com/search?q={}", "images": "https://www.google.com/search?tbm=isch&q={}",
 }
 
-_RE_SEARCH = re.compile(_POLITE + r"(?:search|look\s+up|find)\s+(?:(?:on\s+)?(?P<site>google maps|google|the web|web|youtube|"
-                        r"wikipedia|bing|duckduckgo|amazon|maps|github|stack overflow|images|online)\s+)?(?:for\s+)?"
-                        r"(?P<q>.+?)(?:\s+(?:on|in)\s+(?P<site2>google maps|google|the web|youtube|wikipedia|bing|amazon|"
-                        r"maps|github|stack overflow|images))?[\s.!?]*$", re.I)
+_SITES = r"google maps|google|the web|web|youtube|wikipedia|bing|duckduckgo|amazon|maps|github|stack overflow|images"
+_RE_SEARCH = re.compile(_POLITE + r"(?P<verb>search|look\s+up|find)\s+(?:(?:on\s+)?(?P<site>" + _SITES + r"|online)\s+)?"
+                        r"(?:for\s+)?(?P<q>.+?)(?:\s+(?:(?:on|in)\s+(?P<site2>" + _SITES + r")|(?P<online>online)))?"
+                        r"[\s.!?]*$", re.I)
+# "find it", "google this": the text in front of the user is meant, which is an edit or a question, not a search
+_POINTS_AT_TEXT = re.compile(r"^(?:it|this|that|these|those|them|here)$", re.I)
 _RE_GOOGLE = re.compile(_POLITE + r"google\s+(?P<q>.+?)[\s.!?]*$", re.I)
 _RE_URL = re.compile(_POLITE + r"(?:go\s+to|open|visit|navigate\s+to|take\s+me\s+to)\s+(?:the\s+)?(?:website\s+)?"
                      r"(?P<url>(?:https?://)?[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|ai|dev|app|co|edu|gov|in|uk|de|fr|"
@@ -62,6 +64,18 @@ _RE_EMAIL = re.compile(_POLITE + r"(?:(?:write|draft|compose|send|start)\s+(?:a\
                        r"new\s+e-?mail|e-?mail)\s+(?:to\s+)?(?P<rest>.+)$", re.I)
 _RE_EVENT = re.compile(_POLITE + r"(?:add|create|schedule|set\s+up|book|put)\s+(?:a\s+|an\s+)?(?:new\s+)?"
                        r"(?P<what>meeting|event|appointment|call|reminder|calendar\s+event)\b(?P<rest>.*)$", re.I)
+# A calendar entry says when, or names the calendar. Without either it is about the text: "add a call to action
+# at the end", "create a meeting agenda from these notes", "put a reminder at the top of this email".
+_WHEN = re.compile(
+    r"\b(?:calendar|today|tonight|tomorrow|noon|midnight|morning|afternoon|evening|weekend|"
+    r"(?:mon|tues|wednes|thurs|fri|satur|sun)day|next\s+(?:week|month|year)|this\s+(?:week|month)|"
+    r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|"
+    r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|"
+    r"(?:at|by|from|until|till)\s+\d{1,2}|\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.|o'?clock)|\d{1,2}:\d{2}|"
+    r"in\s+(?:\d+|an?|one|two|three|half\s+an)\s+(?:minutes?|hours?|days?|weeks?)|(?:on\s+the\s+)?\d{1,2}(?:st|nd|rd|th))\b",
+    re.I)
+# "email him that I'm running late" is a message to write here, not a draft to someone Parrot can address
+_NO_RECIPIENT = re.compile(r"^(?:him|her|them|it|this|that|back)\b", re.I)
 # Things that sound like "open X" but are edits of the text ("open a new paragraph" ...)
 _NOT_APP = re.compile(r"^(?:a|an|the|new|this|that|it|up|bracket|paren|quote|line|paragraph|tab|file|folder|"
                       r"settings|menu|window|link|door|mind)\b", re.I)
@@ -72,10 +86,10 @@ def parse(text: str) -> Launch | None:
     if not t or len(t.split()) > 40:
         return None
     m = _RE_EVENT.match(t)
-    if m:
+    if m and (m.group("what").lower().startswith("calendar") or _WHEN.search(m.group("rest"))):
         return Launch("event", t)
     m = _RE_EMAIL.match(t)
-    if m and len(m.group("rest").split()) >= 1:
+    if m and len(m.group("rest").split()) >= 1 and not _NO_RECIPIENT.match(m.group("rest").strip()):
         return Launch("email", m.group("rest").strip(), {"request": t})
     m = _RE_URL.match(t)
     if m:
@@ -83,12 +97,15 @@ def parse(text: str) -> Launch | None:
         return Launch("url", url if re.match(r"https?://", url, re.I) else "https://" + url)
     m = _RE_SEARCH.match(t)
     if m and m.group("q").strip():
-        site = (m.group("site") or m.group("site2") or "google").lower()
+        named = m.group("site") or m.group("site2") or m.group("online")
         q = m.group("q").strip().strip('"“”')
-        return Launch("search", q, {"url": _SEARCH_SITES.get(site, _SEARCH_SITES["google"]).format(
-            urllib.parse.quote_plus(q))})
+        # "find" alone is about the text ("find the typos in this paragraph"); it searches only with a place
+        if (named or m.group("verb").lower() != "find") and not _POINTS_AT_TEXT.match(q):
+            site = (named or "google").lower()
+            return Launch("search", q, {"url": _SEARCH_SITES.get(site, _SEARCH_SITES["google"]).format(
+                urllib.parse.quote_plus(q))})
     m = _RE_GOOGLE.match(t)
-    if m and len(m.group("q").split()) >= 1:
+    if m and not _POINTS_AT_TEXT.match(m.group("q").strip()):
         q = m.group("q").strip()
         return Launch("search", q, {"url": _SEARCH_SITES["google"].format(urllib.parse.quote_plus(q))})
     m = _RE_OPEN.match(t)
@@ -111,7 +128,12 @@ def event_prompt(now: _dt.datetime | None = None) -> str:
 
 
 def _ics_escape(s: str) -> str:
-    return (s or "").replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+    """One iCalendar text value. A line break inside it would start a new property, so none survives."""
+    s = (s or "").replace("\r\n", "\n").replace("\r", "\n")
+    return s.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+
+
+_ADDRESS = re.compile(r"^[^@\s:;,]+@[^@\s:;,]+$")
 
 
 def make_ics(data: dict, now: _dt.datetime | None = None) -> str | None:
@@ -120,14 +142,17 @@ def make_ics(data: dict, now: _dt.datetime | None = None) -> str | None:
         start = _dt.datetime.fromisoformat(str(data.get("start", ""))[:16])
     except ValueError:
         return None
-    dur = int(data.get("duration_min") or 30)
+    try:
+        dur = int(float(data.get("duration_min") or 30))
+    except (TypeError, ValueError):
+        dur = 30                                          # "an hour": the model wrote words, not a number
     end = start + _dt.timedelta(minutes=max(5, min(dur, 24 * 60)))
     stamp = (now or _dt.datetime.now(_dt.UTC)).strftime("%Y%m%dT%H%M%SZ")
-    people = [a.strip() for a in data.get("attendees") or [] if isinstance(a, str) and a.strip()]
+    people = [" ".join(a.split()) for a in data.get("attendees") or [] if isinstance(a, str) and a.strip()]
     # Only a real address is an attendee (the calendar app may send it an invitation). A name alone goes in
     # the notes: a made-up address would make the calendar try to invite nobody.
-    attendees = "".join(f"ATTENDEE;CN={_ics_escape(a)}:mailto:{a}\r\n" for a in people if "@" in a)
-    names = [a for a in people if "@" not in a]
+    attendees = "".join(f"ATTENDEE;CN={_ics_escape(a)}:mailto:{a}\r\n" for a in people if _ADDRESS.match(a))
+    names = [a for a in people if not _ADDRESS.match(a)]
     notes = str(data.get("notes") or "")
     if names:
         notes = (notes + "\n" if notes else "") + "With: " + ", ".join(names)

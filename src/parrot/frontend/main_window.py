@@ -75,6 +75,7 @@ class MainWindow(QWidget):
         self.setMinimumSize(820, 560)
         self.pages: dict[str, QWidget] = {}
         self.current = None
+        self._rebuild_due = False
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
@@ -140,6 +141,8 @@ class MainWindow(QWidget):
             b.setIcon(icons.icon(b.icon_name, c.accent if b.isChecked() else c.text2, 17))
 
     def show_page(self, key: str):
+        if self._rebuild_due and self.current != key:
+            self.rebuild(force=True)                    # the theme changed while a page was being edited
         if key not in self.pages:
             try:
                 page = _page_class(key)(self.app)
@@ -174,16 +177,25 @@ class MainWindow(QWidget):
         self._anim = anim
 
     def refresh(self):
-        """Settings changed elsewhere: refresh the visible page."""
-        if self.current and self.current in self.pages:
+        """Settings changed elsewhere: refresh the visible page, unless the user is in the middle of editing it."""
+        page = self.pages.get(self.current) if self.current else None
+        if page is not None and not page.has_unsaved_edits():
+            if self._rebuild_due:
+                self.rebuild()
+                return
             try:
-                self.pages[self.current].refresh()
+                page.refresh()
             except Exception:
                 log.exception("refresh failed")
         self.refresh_status()
 
-    def rebuild(self):
-        """Theme changed: rebuild all pages with the new colours."""
+    def rebuild(self, force: bool = False):
+        """Theme changed: rebuild all pages with the new colours. A page with unsaved typing is left alone until
+        it is saved or left; the colours follow then."""
+        page = self.pages.get(self.current) if self.current else None
+        self._rebuild_due = not force and page is not None and page.has_unsaved_edits()
+        if self._rebuild_due:
+            return
         cur = self.current or "home"
         for page in self.pages.values():
             self.stack.removeWidget(page)

@@ -81,8 +81,13 @@ _SCRIPT_RANGES = (
     ("Hangul", re.compile(r"[ᄀ-ᇿ㄰-㆏가-힯]")),
     ("Devanagari", re.compile(r"[ऀ-ॿ]")),
     ("Bengali", re.compile(r"[ঀ-৿]")),
+    ("Gurmukhi", re.compile(r"[\u0a00-\u0a7f]")),
+    ("Gujarati", re.compile(r"[\u0a80-\u0aff]")),
+    ("Odia", re.compile(r"[\u0b00-\u0b7f]")),
     ("Tamil", re.compile(r"[\u0b80-\u0bff]")),
     ("Telugu", re.compile(r"[\u0c00-\u0c7f]")),
+    ("Kannada", re.compile(r"[\u0c80-\u0cff]")),
+    ("Malayalam", re.compile(r"[\u0d00-\u0d7f]")),
     ("Cyrillic", re.compile(r"[Ѐ-ӿ]")),
     ("Arabic", re.compile(r"[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]")),
     ("Latin", re.compile(r"[A-Za-zÀ-ɏȘ-ț]")),
@@ -90,6 +95,19 @@ _SCRIPT_RANGES = (
 # One CJK character carries about as much as a short word; weigh it up against Latin letters.
 _WEIGHT = {"Han": 3.0, "Kana": 3.0, "Hangul": 2.0}
 CJK_RE = re.compile(r"[぀-ヿ㐀-䶿一-鿿豈-﫿]")
+
+
+# The scripts of India's languages. Speakers of these type them in English letters in chat, and Parrot writes
+# them that way unless "Native script" is chosen, whether or not the language is one Parrot has a name for
+# (Kannada, Gujarati, Marathi, Malayalam, Punjabi, Bengali, Odia).
+INDIC = frozenset({"Devanagari", "Bengali", "Gurmukhi", "Gujarati", "Odia", "Tamil", "Telugu", "Kannada",
+                   "Malayalam"})
+_NO_LANGUAGE_OF_OURS = frozenset({"Gurmukhi", "Gujarati", "Odia", "Kannada", "Malayalam"})
+
+
+def has_indic(text: str) -> bool:
+    """Is any of the text written in an Indian script?"""
+    return any(sc in INDIC for sc in script_counts(text))
 
 
 def script_counts(text: str) -> dict:
@@ -290,7 +308,7 @@ def spoken_languages(settings) -> list:
 def resolve(text: str, settings=None) -> str | None:
     """detect(text), corrected with the user's configured spoken languages (settings["spoken_languages"]).
 
-    The AI proxy's Whisper takes no language hint and sometimes writes speech in the wrong script
+    Some speech models take no language hint and sometimes write speech in the wrong script
     (Hindi in Urdu script) or as a neighbouring language (Ukrainian speech written as Russian). If the
     detected language isn't one the user speaks, but exactly one of their languages uses the text's
     script - or, for a non-Latin text, exactly one of them is non-Latin - that one is meant; the polish
@@ -301,7 +319,7 @@ def resolve(text: str, settings=None) -> str | None:
     if not prefs or code in prefs:
         return code
     sc = script_of(text)
-    if sc in ("Latin", None):
+    if sc in ("Latin", None) or sc in _NO_LANGUAGE_OF_OURS:      # Kannada is not "the user's Hindi, misheard"
         return code
     same = [c for c in prefs if script(c) == sc]
     if len(same) == 1:
@@ -334,39 +352,51 @@ _HEY_OTHER = (r"эй|хей|хэй|привет|ей|гей|агов|приві�
               r"హే|హాయ్|హలో|హేయ్|ఏయ్|ఓయ్|"                                # te
               r"ஹே|ஹாய்|ஹலோ|ஹேய்|ஏய்|டேய்|"                              # ta
               r"嘿|嗨|喂|哎")                                              # zh
-# "Parrot" transliterated / heard / translated (as seen in real Whisper output).
-_PARROT_LATIN = (r"[pb](?:a|e|ie|é|è|ai|ae|æ)r{1,2}(?:o|ô|ó|e|a|ö)t{1,2}e?s?|pirate|parot|parrot[a-z]*|"
-                 r"par{1,2}od|parents?|loro|perroquet|papagayo|papagei|papuga|papagáj|papagal")
+# "Parrot" written, transliterated or translated: names that mean nothing else, so they are safe to act on in
+# any dictation.
+_PARROT_LATIN = r"parot|parrot[a-z]*|loro|perroquet|papagayo|papagei|papuga|papagáj|papagal"
 _PARROT_OTHER = (r"паррот[а-яёії]*|пэррот[а-яё]*|перрот[а-яёії]*|парот[а-яёії]*|пэрот[а-яё]*|"
-                 r"перот[а-яёії]*|паррет[а-яё]*|пиррот[а-яё]*|попуга[а-яё]*|папуг[а-яії]*|пород|парад|"   # ru, uk
+                 r"перот[а-яёії]*|паррет[а-яё]*|пиррот[а-яё]*|попуга[а-яё]*|папуг[а-яії]*|"               # ru, uk
                  r"पैरट|पैरेट|पैरोट|पेरट|पेरेट|पेरोट|पैरट्ट|पॅरट|पैरिट|पारट|तोते|तोता|"   # hi
                  r"పారట్|పేరట్|ప్యారట్|పెరట్|పారెట్|పేరెట్|పారోట్|పరట్|చిలుక|"          # te
                  r"பேரட்|பாரட்|பேரெட்|பாரெட்|பாரோட்|பரட்|பெரட்|பேரட்டு|கிளி|"            # ta
                  r"帕罗特|帕洛特|派洛特|派罗特|佩罗特|帕若特|帕罗|佩罗|鹦鹉|派瑞特|帕瑞特")   # zh
-# Whisper sometimes glues the two words together: "Éparote", "Heparrot".
-_MERGED_LATIN = r"(?:h?[eé]|hey|oye|hej)-?[pb][ae]rr?o?t{1,2}e?s?"
+# "Parrot" as speech-to-text mishears it (seen in real Whisper output). These are also ordinary words and
+# people's names ("Hi Barrett", "Hello parents"), so they count only when Parrot knows it was called: a
+# recording the wake word started.
+_MISHEARD_LATIN = r"[pb](?:a|e|ie|é|è|ai|ae|æ)r{1,2}(?:o|ô|ó|e|a|ö)t{1,2}e?s?|pirate|par{1,2}od|parents?"
+_MISHEARD_OTHER = r"пород|парад"
+# Whisper sometimes glues the two words together: "Heparrot", and misheard "Éparote".
+_MERGED_LATIN = r"(?:h?[eé]|hey|oye|hej)-?parr?ot{1,2}e?s?"
+_MERGED_MISHEARD = r"(?:h?[eé]|hey|oye|hej)-?[pb][ae]rr?o?t{1,2}e?s?"
 _NOT_LATIN_LETTER = r"(?![a-zà-ÿăâîșşțţąćęłńśźżőű])"
 _TAIL_SEP = r"[\s,.:;!?\-–—…\"'“”„«»،؛，。！？、।]*"
 
-WAKE_RE = re.compile(
-    r"^[\W_]*(?:"
-    r"(?:(?:" + _HEY_LATIN + r")" + _NOT_LATIN_LETTER + r"|(?:" + _HEY_OTHER + r"))"
-    r"[\s\W_]*"
-    r"(?:(?:" + _PARROT_LATIN + r")" + _NOT_LATIN_LETTER + r"|(?:" + _PARROT_OTHER + r"))"
-    r"|(?:" + _MERGED_LATIN + r")" + _NOT_LATIN_LETTER +
-    r")" + _TAIL_SEP + r"(.*)$",
-    re.IGNORECASE | re.DOTALL)
+
+def _wake_re(latin: str, other: str, merged: str) -> re.Pattern[str]:
+    return re.compile(
+        r"^[\W_]*(?:"
+        r"(?:(?:" + _HEY_LATIN + r")" + _NOT_LATIN_LETTER + r"|(?:" + _HEY_OTHER + r"))"
+        r"[\s\W_]*"
+        r"(?:(?:" + latin + r")" + _NOT_LATIN_LETTER + r"|(?:" + other + r"))"
+        r"|(?:" + merged + r")" + _NOT_LATIN_LETTER +
+        r")" + _TAIL_SEP + r"(.*)$",
+        re.IGNORECASE | re.DOTALL)
 
 
-def split_wake_phrase(text: str) -> str | None:
+WAKE_RE = _wake_re(_PARROT_LATIN, _PARROT_OTHER, _MERGED_LATIN)
+WAKE_CALLED_RE = _wake_re(_PARROT_LATIN + "|" + _MISHEARD_LATIN, _PARROT_OTHER + "|" + _MISHEARD_OTHER,
+                          _MERGED_MISHEARD)
+
+
+def split_wake_phrase(text: str, called: bool = False) -> str | None:
     """'Hey Parrot, make this formal' / 'Oye Parrot, ...' / 'Привіт, Parrot, ...' -> the command; None if absent.
+    "" means the wake phrase alone.
 
-    A superset of core.split_wake_phrase (same return contract): "" means the wake phrase alone.
+    `called`: the wake word started this recording, so the phrase is known to be there and its mishearings
+    ("Hey parents", "Hi pirate") are accepted too. In a plain dictation those are just what the user said.
     """
-    try:
-        m = WAKE_RE.match(text or "")
-    except Exception:
-        return None
+    m = (WAKE_CALLED_RE if called else WAKE_RE).match(text or "")
     if not m:
         return None
     return m.group(1).strip()

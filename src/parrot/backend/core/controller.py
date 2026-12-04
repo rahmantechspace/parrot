@@ -39,8 +39,11 @@ class Controller(Recording):
         self.apply_wake_word()
 
     def shutdown(self) -> None:
+        """Stop everything and close the files. Safe to call twice (the menu's Quit, then Qt's own quit)."""
+        if self._shutting_down:
+            return
         self._shutting_down = True
-        for fn in (self.hotkeys.stop, self.usage.flush, self.recorder.stop, self.platform.stop):
+        for fn in (self.hotkeys.stop, self.usage.flush, self.recorder.stop, self.platform.stop, self.history.close):
             try:
                 fn()
             except Exception:
@@ -118,5 +121,3 @@ class Controller(Recording):
         except Exception:
             log.exception("wake word failed to start")
 
-    # ================================================================== writing style
-    # ================================================================== history

@@ -74,6 +74,7 @@ def test_a_specific_model_is_priced_before_its_family():
     assert per_million("openai:gpt-6-luna") == 0.10 + 0.50
     assert per_million("openai:gpt-5.6-terra") == 2.0 + 12.0          # not the retired gpt-5 price
     assert per_million("openai:gpt-6.1-terra") == 1.0 + 5.0
+    assert per_million("openai:gpt-5.4-mini") == 0.75 + 4.50           # the clean-up default, not the gpt-5 price
     assert per_million("openai:gpt-6.2-astra") == 8.0 + 40.0 and per_million("openai:gpt-6-astra") == 10.0 + 50.0
     assert per_million("gemini:gemini-3.5-flash-lite") == 0.30 + 2.50
     assert per_million("gemini:gemini-2.5-flash-lite") == 0.10 + 0.40

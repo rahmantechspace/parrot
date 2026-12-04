@@ -7,7 +7,7 @@ appearance (or the user's choice in Settings) and switches live.
 from __future__ import annotations
 
 import sys
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QPalette
@@ -45,14 +45,14 @@ class Palette:
 
 LIGHT = Palette(
     dark=False, bg="#F6F7F9", sidebar="#EEF0F3", surface="#FFFFFF", surface2="#F3F4F6", surface3="#E9EBEF",
-    border="#E3E6EA", border_strong="#CDD2D9", text="#0E1116", text2="#4F5663", text3="#8A909B",
+    border="#E3E6EA", border_strong="#CDD2D9", text="#0E1116", text2="#4F5663", text3="#687080",
     accent="#11A660", accent_hover="#0E9154", accent_soft="#E5F6ED", accent_text="#FFFFFF",
     listen="#F0445C", command="#7C5CF2", handsfree="#0EA5A4", warn="#E8A013", danger="#E5484D", info="#3478F6",
     float_bg="rgba(255,255,255,0.94)", float_border="rgba(14,17,22,0.10)", shadow="rgba(16,24,40,0.18)")
 
 DARK = Palette(
     dark=True, bg="#0F1013", sidebar="#141519", surface="#17191E", surface2="#1F2228", surface3="#272B33",
-    border="#262A31", border_strong="#353A44", text="#F3F4F6", text2="#AAB0BC", text3="#6F7682",
+    border="#262A31", border_strong="#353A44", text="#F3F4F6", text2="#AAB0BC", text3="#8B92A0",
     accent="#22C27A", accent_hover="#2DD487", accent_soft="#0F2A1E", accent_text="#05130C",
     listen="#FF5A70", command="#9B7BFF", handsfree="#2DD4BF", warn="#F5B83D", danger="#FF6369", info="#5B9BFF",
     float_bg="rgba(24,26,31,0.94)", float_border="rgba(255,255,255,0.08)", shadow="rgba(0,0,0,0.45)")
@@ -266,4 +266,4 @@ def with_alpha(color: str, alpha: float) -> str:
     return f"rgba({q.red()},{q.green()},{q.blue()},{q.alphaF():.3f})"
 
 
-__all__ = ["Palette", "LIGHT", "DARK", "p", "set_mode", "qcolor", "font", "tfont", "apply_palette", "replace"]
+__all__ = ["Palette", "LIGHT", "DARK", "p", "set_mode", "qcolor", "font", "tfont", "apply_palette"]

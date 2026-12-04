@@ -51,7 +51,9 @@ def load_audio(path: str) -> np.ndarray:
         mono = data.mean(axis=1)
         return (np.clip(_resample(mono, rate), -1, 1) * 32767).astype(np.int16)
     except Exception as e:
-        log.info("soundfile couldn't read %s (%s); converting", os.path.basename(path), e)
+        # the kind of file only: its name is the user's, and the log can end up in a public problem report
+        log.info("soundfile couldn't read a %s file (%s); converting",
+                 os.path.splitext(path)[1].lower() or "nameless", type(e).__name__)
     fd, wav = tempfile.mkstemp(suffix=".wav", prefix="parrot-file-")
     os.close(fd)
     try:

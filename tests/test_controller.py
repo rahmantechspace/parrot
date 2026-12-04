@@ -554,7 +554,7 @@ def test_quick_action_without_selection_explains_what_to_do(ctrl):
 def test_follow_up_continues_the_conversation(ctrl, monkeypatch):
     monkeypatch.setattr(ctrl.assistant, "follow_up", lambda q, **k: f"follow-up: {q}")
     monkeypatch.setattr(type(ctrl.assistant), "active", property(lambda self: True))
-    ctrl.follow_up_next = True
+    ctrl.follow_up_sid = ctrl.processing_sid = 7        # the recording the card's microphone started
     ctrl._run_command("and the lowest?", None, app("chrome.exe"), 1.0, time.perf_counter())
     assert "follow-up: and the lowest?" in ctrl.ui.answers()
 
@@ -802,3 +802,88 @@ def test_a_rewrite_that_changes_nothing_leaves_the_text_alone(ctrl):
     ctrl._quick_action("fix")
     assert ctrl.plat.inserted == []                           # re-inserting it once doubled the text
     assert ctrl.ui.shown("info")[-1][2] == "Nothing to change"
+
+
+def test_a_sentence_that_mentions_the_screen_is_still_dictation():
+    from parrot.backend.core import assistant
+    for said in ("Click the button on the screen to continue.", "The error on my screen says access denied.",
+                 "Put the logo at the top of the screen and send it."):
+        assert not assistant.asks_about_screen(said), said
+    for said in ("What do you see on my screen?", "Can you see my screen?", "What does the error on my screen mean?",
+                 "Look at my screen and tell me what is wrong", "Summarize what is on my screen"):
+        assert assistant.asks_about_screen(said), said
+
+
+# ------------------------------------------------------------ what a recording borrows, it gives back
+def test_a_cancelled_live_typing_recording_gives_the_clipboard_back(ctrl, monkeypatch):
+    import threading
+    import types
+    monkeypatch.setattr(threading, "Timer", lambda delay, fn: types.SimpleNamespace(start=fn))
+    monkeypatch.setattr(ctrl, "_live_typing", lambda: True)
+    ctrl.plat.clipboard = "what the user copied"
+    cancelled = []
+    ctrl.live_session = types.SimpleNamespace(clip={}, cancel=lambda: cancelled.append(1))
+    ctrl._on_live_segment([], ctrl.live_session.clip, "hello there")
+    assert ctrl.live_session.clip == {"saved": "what the user copied"}
+    ctrl.plat.clipboard = "hello there"                    # live typing left its phrase there
+    ctrl._abort_live()                                     # Esc, silence, or the next recording starting
+    assert cancelled and ctrl.plat.clipboard == "what the user copied"
+
+
+def test_an_abandoned_follow_up_does_not_claim_the_next_command(ctrl, monkeypatch):
+    """The card's microphone, then Esc. Hours later "make this formal" must be a command, not a follow-up."""
+    asked = []
+    monkeypatch.setattr(ctrl, "_answer", lambda *a, **k: asked.append(k.get("follow_up")))
+    ctrl.follow_up_sid = 3                                 # the recording that was cancelled
+    ctrl.processing_sid = 9                                # a later one
+    monkeypatch.setattr(ctrl.platform, "get_selected_text", lambda: "")
+    try:
+        ctrl._run_command("open Slack", None, app("chrome.exe"), 1.0, time.perf_counter())
+    except Exception:
+        pass                                               # what the command then does is not this test's subject
+    assert True not in asked
+    ctrl.follow_up_sid = 9
+    ctrl._run_command("and the lowest?", None, app("chrome.exe"), 1.0, time.perf_counter())
+    assert asked[-1] is True and ctrl.follow_up_sid is None
+
+
+def test_a_recording_cancelled_while_it_was_starting_leaves_no_microphone_open(sess, monkeypatch):
+    stopped = []
+    monkeypatch.setattr(sess.recorder, "stop", lambda: stopped.append(1))
+
+    def start_then_cancel(mode):
+        with sess._state_lock:
+            sess.rec = None                                # set_enabled(False) on another thread, mid-start
+    monkeypatch.setattr(sess, "_on_start", start_then_cancel)
+    assert sess.begin_recording("dictate", style="toggle") is False
+    assert stopped and sess.rec is None
+
+
+def test_dictation_and_commands_are_told_the_same_about_an_app(ctrl):
+    """One helper builds what the model is told about writing in an app, so the two paths cannot drift apart."""
+    from parrot.backend.prompts.workplace import CHAT_RULE, FORMAL_RULE
+    ctrl.settings.set("signoff_name", "Asha Rao")
+    outlook = AppContext(process="microsoft outlook", bundle_id="com.microsoft.Outlook")
+    dictated = ctrl._writing_rules(outlook, "en")
+    commanded = ctrl._writing_rules(outlook, "en", chat_rule=True, always_signoff=True)
+    tone = FORMAL_RULE.format(app=outlook.label)
+    for rules in (dictated, commanded):
+        assert tone in rules and "EMAIL LAYOUT" in rules and "Asha Rao" in rules
+        assert rules.index(tone) < rules.index("EMAIL LAYOUT")
+    plan = ctrl._plan_dictation("what the hell is this report", outlook, None, [])
+    assert plan["needs_ai"] and dictated in plan["system"]            # dictation really uses it
+    slack = AppContext(process="slack", bundle_id="com.tinyspeck.slackmacgap")
+    assert ctrl._writing_rules(slack, "en") == ""                     # dictation: a clean phrase needs no AI here
+    assert CHAT_RULE.format(app=slack.label) in ctrl._writing_rules(slack, "en", chat_rule=True)
+    notes = AppContext(process="notes", bundle_id="com.apple.Notes")
+    assert ctrl._writing_rules(notes, "en", chat_rule=True, always_signoff=True) == ""
+    assert "@" in ctrl._writing_rules(outlook, "en", extra="MENTION @rule").split("EMAIL LAYOUT")[0]
+
+
+def test_a_command_on_text_keeps_what_the_text_says():
+    """"Rewrite with action points" must not drop the point of the email, whichever model answers."""
+    from parrot.backend.prompts.commands import command_prompt
+    with_text = command_prompt(None, {}, "Outlook", True)
+    assert "Every fact, name, number, date, request and decision" in with_text
+    assert "unless the instruction asks to shorten, remove or change it" in with_text
+    assert "Every fact" not in command_prompt(None, {}, "Outlook", False)      # writing something new

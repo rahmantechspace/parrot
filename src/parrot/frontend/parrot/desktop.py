@@ -21,9 +21,10 @@ import logging
 import math
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image, ImageOps
-from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QPropertyAnimation, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QPointF, QPropertyAnimation, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication
 
@@ -34,6 +35,7 @@ from parrot.frontend.parrot import effects
 from parrot.frontend.theme import p, qcolor
 
 log = logging.getLogger(__name__)
+_fg_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="fg-poll")   # asks which app is in front
 
 W, H = 216, 204          # window (logical px)
 BIRD = 118               # bird frame size
@@ -82,6 +84,8 @@ class DesktopParrot(FloatingWindow):
     nest_landing = Signal(int)        # flying home: slide the nest out on this side of the notch (+1 / -1)
 
     HOLD_S = 0.35
+    HIDDEN_TICK_MS = 500              # the frame loop while the user has hidden the parrot
+    NEST_TICK_MS = 120                # ... and while it sits in its nest with nothing going on
     DOUBLE_MS = 260
     DRAG_PX = 5
 
@@ -274,6 +278,7 @@ class DesktopParrot(FloatingWindow):
             if mode == "error":
                 self.particles.question(CX + 22, CY - 44)
         self.mode = mode
+        self._timer.setInterval(16)                  # something is happening: no waiting for a slow tick
         self._last_activity = time.time()
         if duration:
             QTimer.singleShot(int(duration * 1000), lambda m=self.mode_since: self._expire(m))
@@ -318,6 +323,7 @@ class DesktopParrot(FloatingWindow):
         """Hide/show the parrot. `remember=False` for temporary hiding (e.g. while it lives in the notch),
         so the user's own "show the parrot" choice is never overwritten."""
         self.user_hidden = hidden
+        self._timer.setInterval(16)                  # awake again at once; the loop slows itself down
         if remember:
             self.settings.set("desktop_parrot", not hidden)
         if hidden:
@@ -329,7 +335,7 @@ class DesktopParrot(FloatingWindow):
 
     # ================================================================== foreground
     def _poll_foreground(self):
-        if self._fg_busy:
+        if self._fg_busy or self.user_hidden:        # hidden: there is no badge to keep up to date
             return
         self._fg_busy = True
 
@@ -345,7 +351,7 @@ class DesktopParrot(FloatingWindow):
                 log.debug("foreground poll failed", exc_info=True)
             finally:
                 self._fg_busy = False
-        threading.Thread(target=work, daemon=True, name="fg-poll").start()
+        _fg_pool.submit(work)
 
     # ================================================================== mouse
     def _pointer_on_bird(self) -> bool:
@@ -669,6 +675,10 @@ class DesktopParrot(FloatingWindow):
                     or self.life.foraging or self.life.going_home
                     or self.particles.active or abs(self._squash) > 0.002 or self.menu_open)
             want = 16 if busy else 42
+            if self.user_hidden:
+                want = self.HIDDEN_TICK_MS           # nothing to draw: only watch for being shown again
+            elif self.life.in_nest and not busy:
+                want = self.NEST_TICK_MS             # asleep in the nest: its life goes on, no frames are drawn
             if self._timer.interval() != want:
                 self._timer.setInterval(want)
 
@@ -807,4 +817,4 @@ class DesktopParrot(FloatingWindow):
             icons.paint(g, "pin", QRectF(x0 + w - 18, BADGE_Y - 6, 12, 12), c.text2, 2.0)
 
 
-__all__ = ["DesktopParrot", "Spring", "W", "H", "CX", "CY", "QEasingCurve"]
+__all__ = ["DesktopParrot", "Spring", "W", "H", "CX", "CY"]

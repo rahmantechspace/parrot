@@ -6,12 +6,13 @@ Two tiers, from the foreground app:
   "chat"   - workplace chat (Teams, Slack): the user's casual style and language mix stay, but never
              profanity, insults or harsh wording.
 
-The prompt rule asks the model; `find_unprofessional` then checks the result deterministically, so a
+The prompt rule asks the model; `find_profanity / find_harsh` then checks the result deterministically, so a
 slip is rewritten once more and, if it still isn't clean, held back instead of typed.
 """
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 from parrot.backend.prompts.workplace import CHAT_RULE, FORMAL_RULE
 
@@ -73,14 +74,16 @@ def rewrite_system(level: str | None, app: str = "") -> str:
 # --------------------------------------------------------------------------- deterministic check
 # Profanity, slurs and insults: never allowed in a work app. Latin-script entries match whole words;
 # Cyrillic ones match at a word start; Indic / CJK ones as substrings. Kept to words that are
-# unambiguous in workplace text (no "lazy" - lazy loading; no "Sunni", "Lund", "future" ...).
+# unambiguous in workplace text (no "lazy" - lazy loading; no "Sunni", "Lund", "future" ...), and to whole
+# words where a stem is also the start of a name or an ordinary word in another language ("Shital",
+# French "retard", "Picsart", "Pundalik", Spanish "cono", "Pula", "dumb terminal").
 _PROFANE_LATIN = [
     # English
-    r"fuck\w*", r"f\*+k\w*", r"motherfuck\w*", r"shit\w*", r"bullshit\w*", r"bitch\w*", r"bastard\w*",
+    r"fuck\w*", r"f\*+k\w*", r"motherfuck\w*", r"shit(?:s|ty|ted|ting|head\w*|show|hole\w*|load\w*)?", r"bullshit\w*", r"bitch\w*", r"bastard\w*",
     r"ass", r"asshole\w*", r"arsehole\w*", r"dumbass\w*", r"jackass\w*", r"dickhead\w*", r"cunt\w*",
     r"piss(?:ed|ing)?(?: off)?", r"crap(?:py)?", r"damn(?:ed|it)?", r"goddamn\w*", r"wtf", r"stfu", r"omfg",
-    r"what the hell", r"the hell", r"idiot\w*", r"stupid\w*", r"moron\w*", r"retard\w*", r"shut up",
-    r"screw you", r"loser\w*", r"dumb", r"douche\w*", r"prick", r"twat\w*", r"wanker\w*",
+    r"what the hell", r"the hell", r"idiot\w*", r"stupid\w*", r"moron\w*", r"retarded", r"shut up",
+    r"screw you", r"loser\w*", r"douche\w*", r"prick", r"twat\w*", r"wanker\w*",
     # Hindi / Urdu (romanized)
     r"chutiy\w*", r"chootiy\w*", r"bh?enc?h?od\w*", r"behen ?ch?od\w*", r"madarc?h?od\w*", r"bsdk", r"bkl",
     r"gandu\w*", r"gaandu\w*", r"harami\w*", r"haraam ?zaad\w*", r"kamina\w*", r"kameene?", r"kutt[ae]",
@@ -90,17 +93,17 @@ _PROFANE_LATIN = [
     r"lanja\w*", r"dengu", r"dengey\w*", r"dengutha\w*", r"puku", r"modda\w*", r"erripuk\w*", r"luchha\w*",
     r"vedhava\w*", r"vedava\w*", r"nee amma", r"nee yamma", r"sachinoda\w*",
     # Tamil (romanized)
-    r"otha", r"ommal\w*", r"thevdiya\w*", r"thevidiya\w*", r"punda\w*", r"koothi\w*", r"loosu\w*", r"naaye",
+    r"otha", r"ommal\w*", r"thevdiya\w*", r"thevidiya\w*", r"punda", r"koothi\w*", r"loosu\w*", r"naaye",
     r"porukki\w*",
     # Kannada (romanized)
     r"soole ?maga\w*", r"sule ?maga\w*", r"boli ?maga\w*", r"bolimag\w*",
     # Spanish / French / German / Polish / Hungarian / Romanian
-    r"mierda\w*", r"puta", r"putas", r"joder", r"cabr[oó]n\w*", r"gilipollas", r"pendejo\w*", r"co[ñn]o",
+    r"mierda\w*", r"puta", r"putas", r"joder", r"cabr[oó]n\w*", r"gilipollas", r"pendejo\w*", r"coño",
     r"merde\w*", r"putain\w*", r"connard\w*", r"connasse\w*", r"salope\w*", r"encul\w*",
     r"schei(?:ss|ß)\w*", r"arschloch\w*", r"verdammt\w*", r"ficken", r"fick dich", r"wichser\w*",
     r"hurensohn\w*", r"kurw\w*", r"chuj\w*", r"pierdol\w*", r"spierdal\w*", r"jeban\w*", r"pojeb\w*",
-    r"kurva\w*", r"bazdmeg", r"bazmeg", r"geci\w*", r"picsa\w*", r"fasz\w*",
-    r"pula", r"pizd\w*", r"muie\w*", r"futu-?[tț]i", r"dracu",
+    r"kurva\w*", r"bazdmeg", r"bazmeg", r"geci\w*", r"picsa", r"fasz\w*",
+    r"pizd\w*", r"muie\w*", r"futu-?[tț]i", r"dracu",
 ]
 _PROFANE_CYR = ["бля", "сука", "суки", "хуй", "хуё", "хуе", "хуя", "пизд", "ебат", "ёбан", "ебан", "ебал", "мудак",
                 "мудил", "гандон", "дебил", "придур", "заткнись"]
@@ -126,12 +129,17 @@ _HARSH_RE = re.compile(r"(?<![\w])(?:" + "|".join(_HARSH_LATIN) + r")(?![\w])", 
 _SHOUT_RE = re.compile(r"\b[A-Z]{3,}(?:\s+[A-Z]{2,}){2,}\b|!{3,}")
 
 
-def find_profanity(text: str) -> list:
-    """Profanity, slurs and insults in `text` (any supported language). Empty list = clean."""
+def find_profanity(text: str, allowed: Iterable[str] = ()) -> list:
+    """Profanity, slurs and insults in `text` (any supported language). Empty list = clean.
+
+    `allowed`: the user's own dictionary. A word they taught Parrot (a colleague's name, a product) is never
+    taken for an insult."""
     t = text or ""
     low = t.lower()
-    return ([m.group(0) for m in _PROFANE_RE.finditer(t)] + [m.group(0) for m in _PROFANE_CYR_RE.finditer(low)]
-            + [w for w in _PROFANE_OTHER if w in low])
+    ok = {a.lower() for a in allowed if a}
+    found = ([m.group(0) for m in _PROFANE_RE.finditer(t)] + [m.group(0) for m in _PROFANE_CYR_RE.finditer(low)]
+             + [w for w in _PROFANE_OTHER if w in low])
+    return [w for w in found if w.lower() not in ok]
 
 
 def find_harsh(text: str) -> list:

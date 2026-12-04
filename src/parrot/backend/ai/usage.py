@@ -43,7 +43,9 @@ TOKEN_PRICES = [
     (r"openai:gpt-6[\d.]*-astra", 10.0, 50.0), (r"openai:gpt-6[\d.]*-sol", 2.0, 10.0),
     (r"openai:gpt-4\.1-nano", 0.10, 0.40), (r"openai:gpt-4\.1-mini", 0.40, 1.60), (r"openai:gpt-4\.1", 2.0, 8.0),
     (r"openai:gpt-4o-mini", 0.15, 0.60), (r"openai:gpt-4o", 2.5, 10.0), (r"openai:gpt-5-nano", 0.05, 0.40),
-    (r"openai:gpt-5-mini", 0.25, 2.0), (r"openai:gpt-5", 1.25, 10.0),
+    (r"openai:gpt-5-mini", 0.25, 2.0),
+    (r"openai:gpt-5\.4-mini", 0.75, 4.50),                   # OpenAI's model page, read on 5 Dec 2026
+    (r"openai:gpt-5", 1.25, 10.0),
     (r"gemini:gemini-2\.5-flash-lite", 0.10, 0.40), (r"gemini:gemini-3\.1-flash-lite", 0.25, 1.50),
     (r"gemini:.*flash-lite", 0.30, 2.50),                    # 3.5 flash-lite, and what "-latest" points at
     (r"gemini:gemini-2\.5-flash", 0.30, 2.50), (r"gemini:gemini-3-flash", 0.50, 3.00),
@@ -89,7 +91,25 @@ def _token_price(route: str, now: float | None = None):
     for since, pattern, cost_in, cost_out in PRICE_CHANGES:
         if today >= since and re.search(pattern, route, re.I):
             return cost_in, cost_out
-    return _lookup(TOKEN_PRICES, route)
+    return _lookup(TOKEN_PRICES, route) or _via_reseller(route, now)
+
+
+# OpenRouter names a model "maker/model" and charges about what its maker does. Without this, everything asked
+# through OpenRouter counted as free and the monthly budget alert never came.
+_MAKERS = {"google": "gemini", "anthropic": "anthropic", "openai": "openai", "x-ai": "xai", "mistralai": "mistral",
+           "deepseek": "deepseek"}
+
+
+def _via_reseller(route: str, now: float | None = None):
+    provider, _, model = route.partition(":")
+    maker, _, name = model.partition("/")
+    if provider != "openrouter" or maker not in _MAKERS or not name:
+        return None
+    for spelling in (name, name.replace(".", "-")):         # "claude-sonnet-4.5" is "claude-sonnet-4-5" at home
+        price = _token_price(f"{_MAKERS[maker]}:{spelling}", now)
+        if price:
+            return price
+    return None
 
 
 def estimate_cost(route: str, input_tokens=0, output_tokens=0, audio_seconds=0.0, characters=0,
@@ -155,11 +175,12 @@ class UsageTracker:
                 log.exception("usage save failed")
 
     def _schedule_save(self) -> None:
-        self._dirty = True
-        if self._save_timer is None or not self._save_timer.is_alive():
-            self._save_timer = threading.Timer(5.0, self.flush)
-            self._save_timer.daemon = True
-            self._save_timer.start()
+        with self._lock:
+            self._dirty = True
+            if self._save_timer is None or not self._save_timer.is_alive():
+                self._save_timer = threading.Timer(5.0, self.flush)
+                self._save_timer.daemon = True
+                self._save_timer.start()
 
     # ------------------------------------------------------------------ recording
     def _day(self, ts: float | None = None) -> dict:
@@ -242,7 +263,8 @@ class UsageTracker:
 
     def month_keys(self) -> list[str]:
         now = datetime.fromtimestamp(self.clock())
-        return [k for k in self.data["days"] if k.startswith(now.strftime("%Y-%m"))]
+        with self._lock:                                   # a request on another thread may be adding today
+            return [k for k in self.data["days"] if k.startswith(now.strftime("%Y-%m"))]
 
     def summary(self) -> dict:
         month = self._sum(self.month_keys())

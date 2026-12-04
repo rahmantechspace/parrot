@@ -70,7 +70,7 @@ if IS_MAC:
             "CFBundleShortVersionString": __version__,
             "CFBundleVersion": __version__,
             "LSUIElement": True,                            # menu-bar app: no Dock icon unless a window is open
-            "LSMinimumSystemVersion": "12.0",
+            "LSMinimumSystemVersion": "13.0",                # the bundled Qt 6.11 needs macOS 13
             "NSHighResolutionCapable": True,
             "NSMicrophoneUsageDescription": "Parrot listens while you dictate so it can type what you say.",
             "NSAppleEventsUsageDescription": "Parrot works with Excel and other apps when you ask it to.",

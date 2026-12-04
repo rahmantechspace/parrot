@@ -5,21 +5,52 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 
-from PySide6.QtCore import Property, QEasingCurve, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import (
+    Property,
+    QEasingCurve,
+    QEvent,
+    QObject,
+    QPointF,
+    QPropertyAnimation,
+    QRectF,
+    QSize,
+    Qt,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
+    QApplication,
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
+    QSizePolicy,
+    QSlider,
     QVBoxLayout,
     QWidget,
 )
 
 from parrot.frontend import icons, theme
 from parrot.frontend.theme import p, qcolor
+
+
+class WheelGuard(QObject):
+    """Scrolling a settings page must not change the pickers and sliders the pointer passes over: one notch
+    on a language picker would change what every dictation is written in, with nothing to show for it. The
+    wheel goes to the page behind instead; a picker is changed by opening it, a slider by dragging."""
+
+    def eventFilter(self, obj, e):
+        if e.type() == QEvent.Type.Wheel and isinstance(obj, (QComboBox, QSlider)):
+            parent = obj.parentWidget()
+            if parent is not None:
+                QApplication.sendEvent(parent, e)
+            return True
+        return False
 
 
 def label(text: str = "", role: str = "", wrap: bool = False, selectable: bool = False) -> QLabel:
@@ -166,6 +197,15 @@ class Button(QPushButton):
                 self._label = text
 
 
+def focus_ring(g: QPainter, widget: QWidget, radius: float) -> None:
+    """The outline that shows which hand-drawn control the keyboard is on (Qt draws none for these)."""
+    if not widget.hasFocus():
+        return
+    g.setBrush(Qt.BrushStyle.NoBrush)
+    g.setPen(QPen(qcolor(p().accent), 2))
+    g.drawRoundedRect(QRectF(widget.rect()).adjusted(1, 1, -1, -1), radius, radius)
+
+
 class IconButton(QAbstractButton):
     """Round, icon-only ghost button with a tooltip."""
 
@@ -175,6 +215,7 @@ class IconButton(QAbstractButton):
         self.icon_name, self._icon_size, self._color = icon_name, icon_size, color
         self.setFixedSize(size, size)
         self.setToolTip(tooltip)
+        self.setAccessibleName(tooltip)              # an icon alone says nothing to a screen reader
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._hover = False
         if on_click:
@@ -201,6 +242,7 @@ class IconButton(QAbstractButton):
         s = self._icon_size
         r = QRectF((self.width() - s) / 2, (self.height() - s) / 2, s, s)
         icons.paint(g, self.icon_name, r, self._color or (c.text if self._hover else c.text2))
+        focus_ring(g, self, self.width() / 2.6)
 
 
 class Toggle(QAbstractButton):
@@ -263,6 +305,7 @@ class Toggle(QAbstractButton):
         g.drawEllipse(QRectF(x, 3, 20, 20))
         g.setBrush(QColor("#FFFFFF"))
         g.drawEllipse(QRectF(x, 2, 20, 20))
+        focus_ring(g, self, 11)
 
 
 class Segmented(QWidget):
@@ -277,6 +320,7 @@ class Segmented(QWidget):
         self._x = float(self._index(value))
         self.setFixedHeight(32)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)          # Tab reaches it, the arrow keys change it
         self._anim = QPropertyAnimation(self, b"pos", self)
         self._anim.setDuration(200)
         self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
@@ -304,6 +348,23 @@ class Segmented(QWidget):
         if emit:
             self.changed.emit(v)
 
+    def keyPressEvent(self, e):
+        step = {Qt.Key.Key_Left: -1, Qt.Key.Key_Up: -1, Qt.Key.Key_Right: 1, Qt.Key.Key_Down: 1}.get(e.key())
+        if step is None:
+            super().keyPressEvent(e)
+            return
+        i = max(0, min(len(self.options) - 1, self._index(self.value) + step))
+        if self.options[i][0] != self.value:
+            self.set_value(self.options[i][0], emit=True)
+
+    def focusInEvent(self, e):
+        self.update()
+        super().focusInEvent(e)
+
+    def focusOutEvent(self, e):
+        self.update()
+        super().focusOutEvent(e)
+
     def mousePressEvent(self, e):
         w = (self.width() - 6) / len(self.options)
         i = int(max(0, min(len(self.options) - 1, (e.position().x() - 3) // w)))
@@ -328,6 +389,7 @@ class Segmented(QWidget):
             active = abs(self._x - i) < 0.5
             g.setPen(qcolor(c.text if active else c.text2))
             g.drawText(QRectF(3 + i * w, 0, w, self.height()), Qt.AlignmentFlag.AlignCenter, lb)
+        focus_ring(g, self, 9)
 
 
 class SettingRow(QWidget):
@@ -356,6 +418,9 @@ class SettingRow(QWidget):
         lay.addLayout(text, 1)
         if control is not None:
             lay.addWidget(control, 0, Qt.AlignmentFlag.AlignVCenter)
+            if not control.accessibleName():           # a switch or a slider is named by the row it sits in
+                control.setAccessibleName(title)
+                control.setAccessibleDescription(description)
         self.control = control
 
     def set_description(self, text: str) -> None:
@@ -363,11 +428,17 @@ class SettingRow(QWidget):
         self.desc.setVisible(bool(text))
 
 
+PILL_INK_DARKER = 170        # percent, for QColor.darker: brings the tones to 4.5:1 or better on their tints
+
+
 class Pill(QLabel):
     """Small rounded badge."""
 
     def __init__(self, text: str, tone: str = "neutral", parent=None):
         super().__init__(text, parent)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        # as tall as its text, wherever it is put: stretched by a layout it reads as a disabled button
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         self.set_tone(tone)
 
     def set_tone(self, tone: str):
@@ -377,8 +448,16 @@ class Pill(QLabel):
             "danger": (c.danger, theme.with_alpha(c.danger, 0.12)), "info": (c.info, theme.with_alpha(c.info, 0.12)),
             "neutral": (c.text2, c.surface2),
         }.get(tone, (c.text2, c.surface2))
-        self.setStyleSheet(f"QLabel {{ color: {fg}; background: {bg}; border-radius: 9px; padding: 2px 8px; "
-                           f"font-size: 11px; font-weight: 600; }}")
+        if not c.dark and tone in ("accent", "warn", "danger", "info"):
+            fg = QColor(fg).darker(PILL_INK_DARKER).name()     # small coloured text on a light tint: readable
+        # the radius must stay under half the height, or Qt draws square corners
+        self.setStyleSheet(f"QLabel {{ color: {fg}; background: {bg}; border-radius: 8px; padding: 2px 8px; "
+                           f"min-height: 14px; font-size: 11px; font-weight: 600; }}")
+
+
+def confirm(parent, title: str, question: str) -> bool:
+    """Ask before something that cannot be undone. One place, so every such question looks the same."""
+    return QMessageBox.question(parent, title, question) == QMessageBox.StandardButton.Yes
 
 
 class StatusLine(QWidget):

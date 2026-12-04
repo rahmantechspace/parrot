@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLineEdit, QPlainTextEdit, QVBoxLayout, QWidget
 
@@ -22,7 +21,7 @@ def _when(ts: float) -> str:
     today = time.localtime()
     if t.tm_yday == today.tm_yday and t.tm_year == today.tm_year:
         return time.strftime("Today %H:%M", t)
-    return time.strftime("%d %b %H:%M", t)
+    return time.strftime("%d %b %H:%M" if t.tm_year == today.tm_year else "%d %b %Y %H:%M", t)
 
 
 SHOWN = 150                    # entries on the page at once; search reaches all of them
@@ -126,6 +125,3 @@ class HistoryPage(Page):
     def _delete(self, item):
         self.app.history.delete(item["id"])
         self.refresh()
-
-
-_ = Qt

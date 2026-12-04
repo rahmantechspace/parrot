@@ -64,7 +64,9 @@ class GeminiProvider(Provider):
     @staticmethod
     def _usage(data: dict) -> Usage:
         u = data.get("usageMetadata") or {}
-        return Usage(int(u.get("promptTokenCount") or 0), int(u.get("candidatesTokenCount") or 0))
+        # thinking is billed as output and counted apart from the answer
+        return Usage(int(u.get("promptTokenCount") or 0),
+                     int(u.get("candidatesTokenCount") or 0) + int(u.get("thoughtsTokenCount") or 0))
 
     def _generate(self, model: str, body: dict, timeout: float) -> ChatResult:
         url = f"{self.base_url}/models/{model}:generateContent"

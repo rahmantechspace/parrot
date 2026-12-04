@@ -8,6 +8,7 @@
 | 4 Oct 2026 | **UI: Qt (PySide6)** | One codebase, true transparent non-activating windows on both OSes, 60fps custom drawing, keeps Python core. Native SwiftUI would be prettier on Mac only (two codebases); web shells are weak at focus-safe floating windows, hotkeys and the notch |
 | 4 Oct 2026 | Premium design bar: custom design system, SVG icons (no emoji), native blur materials, system fonts, spring motion, no stock widgets look | User requirement: "premium, no compromise, no bugs" |
 | 4 Oct 2026 | **No keyboard hooks on either OS**: Windows RegisterHotKey, macOS Carbon RegisterEventHotKey | Never slows/sees the user's typing; no Input Monitoring permission on Mac |
+| 4 Dec 2026 | macOS default shortcut **⌃⇧Space** (command: ⌃⌥⇧Space); settings still on the old defaults are moved | ⌥Space opens ChatGPT's quick window (and other assistants'); ⌃Space and ⌃⌥Space switch input sources |
 | 4 Oct 2026 | macOS default shortcut **⌥Space** (Windows keeps Ctrl+Space) | Ctrl+Space switches input sources on macOS |
 | 4 Oct 2026 | API keys in the **OS keychain**, entered in onboarding/Settings with auto-detection + live test | Security + great first-run UX |
 | 4 Oct 2026 | Apps identified through a **cross-platform registry** (`apps.py`) | Same styles/rules work for `outlook.exe` and `com.microsoft.Outlook` |

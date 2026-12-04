@@ -505,3 +505,112 @@ def test_the_stall_backup_stays_on_the_picked_provider(settings):
     backup = r._stall_backup(routes)
     assert routes[0].provider == "anthropic" and (backup is None or backup.provider == "anthropic")
     assert r._stall_backup([Route("anthropic", "claude-opus-5-5")]) is None
+
+
+def _ok(text="ok"):
+    import types
+    return types.SimpleNamespace(text=text, usage=None)
+
+
+def _gemini_and_ollama(settings, monkeypatch, default):
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaTestKey0000000000000000000000000000")
+    settings.set("providers", {"gemini": {"enabled": True}, "ollama": {"enabled": True, "models": {
+        "command": "llama3.2", "polish": "llama3.2"}}})
+    settings.set("default_provider", default)
+    return AIRouter(settings)
+
+
+def test_offline_a_command_is_still_answered_by_a_model_on_this_computer(settings, monkeypatch):
+    """Commands go through the stall guard; a network error there used to end the request before Ollama was asked."""
+    from parrot.backend.ai.transport.errors import NetworkError
+    r = _gemini_and_ollama(settings, monkeypatch, None)
+    asked = []
+
+    def attempt(job, route, fn, retries=1):
+        asked.append(route.provider)
+        if route.provider == "gemini":
+            raise NetworkError("Can't reach Google Gemini.", provider="gemini", model=route.model)
+        return _ok("from ollama")
+
+    monkeypatch.setattr(r, "_attempt", attempt)
+    assert r.run("command", lambda p, m: None).text == "from ollama"
+    assert asked.count("gemini") == 1                    # the internet is not walked model by model
+
+
+def test_offline_with_no_local_model_says_so(settings, monkeypatch):
+    from parrot.backend.ai.transport.errors import NetworkError
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaTestKey0000000000000000000000000000")
+    settings.set("providers", {"gemini": {"enabled": True}, "openai": {"enabled": True}})
+    r = AIRouter(settings)
+    asked = []
+
+    def attempt(job, route, fn, retries=1):
+        asked.append(route)
+        raise NetworkError("Can't reach it.", provider=route.provider, model=route.model)
+
+    monkeypatch.setattr(r, "_attempt", attempt)
+    with pytest.raises(NetworkError):
+        r.run("command", lambda p, m: None)
+    assert len(asked) == 1
+
+
+def test_a_local_model_that_is_not_running_does_not_stop_a_command(settings, monkeypatch):
+    from parrot.backend.ai.transport.errors import NetworkError
+    r = _gemini_and_ollama(settings, monkeypatch, "ollama")
+    assert r.chain("command")[0].provider == "ollama"
+
+    def attempt(job, route, fn, retries=1):
+        if route.provider == "ollama":
+            raise NetworkError("Can't reach Ollama.", provider="ollama", model=route.model)
+        return _ok("from gemini")
+
+    monkeypatch.setattr(r, "_attempt", attempt)
+    assert r.run("command", lambda p, m: None).text == "from gemini"
+
+
+def test_an_answer_that_is_being_written_is_not_raced(settings, monkeypatch):
+    """A long streamed answer takes more than the stall time. It is not stalled: no second request, no bench,
+    and the text returned is the text that was on the screen."""
+    from parrot.backend.ai import router as R
+    monkeypatch.setitem(R.STALL_S, "command", 0.2)
+    r = AIRouter(settings)
+    chain = r.chain("command")
+    asked = []
+
+    def attempt(job, route, fn, retries=1):
+        asked.append(route)
+        if route == chain[0]:
+            time.sleep(0.9)
+            return _ok("the long answer")
+        return _ok("FAST ANSWER")
+
+    monkeypatch.setattr(r, "_attempt", attempt)
+    assert r.run("command", lambda p, m: None, writing=lambda: True).text == "the long answer"
+    assert asked == [chain[0]] and not r._benched(chain[0])
+    asked.clear()
+    assert r.run("command", lambda p, m: None, writing=lambda: False).text == "FAST ANSWER"   # silent: overtaken
+
+
+def test_a_pinned_provider_that_cannot_do_the_job_is_not_in_the_chain(settings):
+    settings.set("routes", {"stt": ["anthropic:claude-haiku-4-5"]})
+    r = AIRouter(settings)
+    assert all(route.provider != "anthropic" for route in r.chain("stt")) and r.chain("stt")
+
+
+def test_the_log_names_the_model_that_recognised_the_speech(caplog):
+    """Asked on 5 Dec: the log named the clean-up and command models, but not the speech-to-text one."""
+    import logging
+
+    from parrot.backend.ai.providers.base import ChatResult
+    from parrot.backend.ai.router import AIRouter
+
+    class R(AIRouter):
+        def __init__(self):
+            pass
+
+        def run(self, job, call):
+            return ChatResult(text="hello there", model="gpt-transcribe", provider="openai")
+    with caplog.at_level(logging.INFO, logger="parrot.backend.ai.router"):
+        assert R().transcribe(b"wav") == "hello there"
+    assert any("recognised by openai:gpt-transcribe" in r.getMessage() for r in caplog.records)
+    assert not any("hello there" in r.getMessage() for r in caplog.records)      # the model, never the words

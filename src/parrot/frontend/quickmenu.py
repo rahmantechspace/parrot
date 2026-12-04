@@ -151,7 +151,7 @@ class QuickMenu(FloatingWindow):
         listen.setIcon(icons.icon("mic", c.accent_text, 16))
         listen.setCursor(Qt.CursorShape.PointingHandCursor)
         listen.clicked.connect(lambda: self._do(lambda: self.ctrl.start_hands_free("dictate")))
-        ask = QPushButton("  Ask / command")
+        ask = QPushButton("  Ask or command")
         ask.setProperty("kind", "secondary")
         ask.setIcon(icons.icon("sparkles", c.command, 16))
         ask.setCursor(Qt.CursorShape.PointingHandCursor)

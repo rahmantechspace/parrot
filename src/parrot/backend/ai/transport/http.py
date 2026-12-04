@@ -26,7 +26,6 @@ from parrot.backend.ai.transport.errors import (
 
 log = logging.getLogger(__name__)
 
-_local = threading.local()
 _shared: requests.Session | None = None
 _lock = threading.Lock()
 
@@ -62,6 +61,10 @@ def _message_from_body(text: str) -> str:
     return (text or "")[:200]
 
 
+_SETTING = re.compile(r"parameter|argument|unsupported value|max_(?:completion_|output_)?tokens|temperature|top_p|"
+                      r"thinking|reasoning|budget|response_format|modalit")
+
+
 def raise_for(r: requests.Response, provider: str, model: str = "") -> None:
     """Turn an HTTP error answer into the right AIError with a message a user can act on."""
     if r.ok:
@@ -75,9 +78,17 @@ def raise_for(r: requests.Response, provider: str, model: str = "") -> None:
         if "model" in low and ("access" in low or "permission" in low or "not allowed" in low):
             raise ModelError(f"Your {name} key can't use {model}. Pick another model in Settings.", **kw)
         raise AuthError(f"{name} rejected the API key. Check it in Settings → AI providers.", **kw)
-    if r.status_code == 404 or ("model" in low and ("not found" in low or "does not exist" in low
-                                                    or "not supported" in low or "unknown" in low)):
+    names_model = "model" in low and (r.status_code == 404 or any(k in low for k in (
+        "not found", "does not exist", "not supported", "unknown", "decommissioned", "no longer")))
+    # "'max_tokens' is not supported with this model", "thinking level is not supported for this model": the
+    # model is fine, one setting is not. That is a plain 400, which `adapt.send` answers by leaving it out.
+    about_setting = r.status_code == 400 and bool(_SETTING.search(low))
+    if names_model and not about_setting:
         raise ModelError(f"{name} doesn't offer {model or 'that model'} (or it was retired).", **kw)
+    if r.status_code == 404:
+        # Nothing about a model: the address itself is wrong (a custom URL saved without /v1, a gateway that
+        # is down). The next route is asked, but the model is not written off as retired (`retired` below).
+        raise ModelError(f"{name} has nothing at that address (404). Check its URL in Settings → AI providers.", **kw)
     # Out of credit: only on an explicit signal. Providers word rate limits and empty accounts alike ("exceeded
     # your current quota"), so the wording alone decides nothing.
     whole = body.lower()
@@ -101,8 +112,8 @@ def raise_for(r: requests.Response, provider: str, model: str = "") -> None:
             retry = 3600.0
         raise RateLimitError(f"{name}'s limit for {model or 'this model'} is used up for now.",
                              retry_s=max(5.0, min(retry, 3600.0)), **kw)
-    if r.status_code in (408, 409, 429, 500, 502, 503, 504, 529):
-        what = "is busy" if r.status_code in (429, 529, 503) else "had a hiccup"
+    if r.status_code in (408, 409, 500, 502, 503, 504, 529):
+        what = "is busy" if r.status_code in (529, 503) else "had a hiccup"
         raise RetryableError(f"{name} {what} ({r.status_code}). Trying again…", **kw)
     if r.status_code == 413:
         raise AIError(f"That was too long for {name} in one go.", **kw)

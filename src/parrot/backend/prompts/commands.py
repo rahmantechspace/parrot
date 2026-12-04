@@ -3,12 +3,18 @@
 from parrot.backend.prompts.shared import NO_DASH_RULE
 
 
-def command_prompt(persona, memory, app_name, has_selection):
+def command_prompt(persona, memory, app_name, has_text):
+    """`has_text`: there is text to work on, the selection or what Parrot wrote just before."""
     lines = [
         "You are the voice-command editor inside a dictation app. The user spoke an instruction.",
     ]
-    if has_selection:
-        lines.append("Apply the instruction to the SELECTED TEXT and return the complete replacement text.")
+    if has_text:
+        lines.append("Apply the instruction to the SELECTED TEXT (or, when there is none, to the text you wrote "
+                     "just before) and return the complete replacement text.")
+        lines.append("Keep what the text says. Every fact, name, number, date, request and decision in it stays in "
+                     "your version, whatever the new form (a list of action points, a formal rewrite, a different "
+                     "tone), unless the instruction asks to shorten, remove or change it. Add nothing the text "
+                     "does not say.")
     else:
         lines.append("There is no selected text: produce the text the instruction asks for, ready to be inserted "
                      "at the cursor (e.g. draft a reply, write a function, compose a message).")

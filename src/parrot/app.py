@@ -140,7 +140,6 @@ class ParrotApp(QObject):
                          self._permission_app_name())
         QTimer.singleShot(8000, self._daily_summary)
         self._schedule_update_checks()
-        self._first_hotkey_hint = True
 
     @staticmethod
     def _fmt(combo):
@@ -546,7 +545,7 @@ class ParrotApp(QObject):
         m.addAction(a)
         m.addSeparator()
         m.addAction("Dictate now", lambda: self.controller.start_hands_free("dictate"))
-        m.addAction("Ask Parrot…", lambda: self.controller.start_hands_free("command"))
+        m.addAction("Ask or command…", lambda: self.controller.start_hands_free("command"))
         m.addSeparator()
         from parrot.backend.ai.models.catalog import SPECS
         router = self.controller.router
@@ -668,7 +667,7 @@ def _serve_instance(app: ParrotApp) -> QLocalServer:
         cmd = msg.get("cmd") if isinstance(msg, dict) else None
         if cmd in (None, "show"):
             app.open_main()
-        elif os.environ.get("PARROT_DEBUG") == "1":        # developer self-tests; never on in normal runs
+        elif logs.verbose():                               # developer self-tests; never on in normal runs
             from parrot import debug
             debug.run(app, msg)
     server.newConnection.connect(on_conn)
@@ -682,6 +681,9 @@ def main(argv: list | None = None) -> int:
     log.info("Parrot %s starting on %s (Python %s)", __version__, sys.platform, sys.version.split()[0])
     QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     qapp = QApplication(argv)
+    from parrot.frontend.widgets import WheelGuard
+    qapp._wheel_guard = WheelGuard(qapp)                   # kept alive with the application
+    qapp.installEventFilter(qapp._wheel_guard)
     qapp.setApplicationName(APP_NAME)
     qapp.setApplicationDisplayName(APP_NAME)
     qapp.setApplicationVersion(__version__)
@@ -702,4 +704,5 @@ def main(argv: list | None = None) -> int:
         return 1
     server = _serve_instance(app)
     qapp.aboutToQuit.connect(server.close)
+    qapp.aboutToQuit.connect(app.controller.shutdown)     # also when the system quits Parrot (Dock, sign-out)
     return qapp.exec()

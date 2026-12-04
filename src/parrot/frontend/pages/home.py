@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
 from parrot import config
 from parrot.backend import platform as _platform
 from parrot.backend.platform.hotkeys import format_combo
-from parrot.frontend import icons, theme
+from parrot.frontend import icons
 from parrot.frontend.pages.base import Page
 from parrot.frontend.theme import p
 from parrot.frontend.widgets import Button, Card, KeyCaps, Pill, clear_layout, label
@@ -162,8 +162,8 @@ class HomePage(Page):
             lay.addWidget(ic)
             t = label((it.get("text") or "").replace("\n", " ")[:110])
             lay.addWidget(t, 1)
-            meta = label(f"{it.get('app') or ''} · {time.strftime('%H:%M', time.localtime(it.get('ts', 0)))}",
-                         "caption")
+            when = time.strftime("%H:%M", time.localtime(it.get("ts", 0)))
+            meta = label(f"{it['app']} · {when}" if it.get("app") else when, "caption")
             lay.addWidget(meta)
             self.recent_list.addWidget(row)
 
@@ -200,6 +200,3 @@ class HomePage(Page):
             row.addLayout(col, 1)
             row.addWidget(Button(btn, "primary", None, fn))
             lay.addLayout(row)
-
-
-_ = theme

@@ -162,3 +162,61 @@ def test_a_json_file_is_replaced_whole_and_can_be_private(tmp_path):
     assert read_json(f) == {"a": "ключ", "b": 2} and not f.with_suffix(".tmp").exists()
     if sys.platform != "win32":
         assert oct(os.stat(f).st_mode)[-3:] == "600"
+
+
+def test_cleared_and_deleted_text_is_gone_from_every_file_on_disk(tmp_path):
+    """The database keeps a write-ahead file beside it. Deleted text must not live on there."""
+    from parrot.backend.storage.history import History
+    h = History(tmp_path / "history.db")
+    for i in range(30):
+        h.add({"mode": "dictate", "text": f"SECRETMARKER number {i}", "raw": "SECRETMARKER raw"})
+    one = h.add({"mode": "dictate", "text": "ONLYTHISONE", "raw": ""})
+
+    def on_disk(marker: bytes) -> int:
+        return sum(f.read_bytes().count(marker) for f in tmp_path.iterdir())
+
+    assert on_disk(b"SECRETMARKER") and on_disk(b"ONLYTHISONE")
+    h.delete(one["id"])
+    assert on_disk(b"ONLYTHISONE") == 0
+    h.clear()
+    assert on_disk(b"SECRETMARKER") == 0
+    h.close()
+
+
+def test_a_damaged_history_file_does_not_stop_parrot_from_starting(tmp_path):
+    """Found on 5 Dec: a history.db that was not a database raised at start and Parrot never opened."""
+    path = tmp_path / "history.db"
+    path.write_bytes(b"not a database at all " * 300)
+    h = History(path)
+    assert len(h) == 0
+    h.add({"mode": "dictate", "text": "still works"})
+    assert h.latest()["text"] == "still works"
+    assert (tmp_path / "history.db.broken").read_bytes().startswith(b"not a database")     # kept, not deleted
+    h.close()
+
+
+def test_a_dictation_is_not_an_error_when_history_cannot_be_written(ctrl, monkeypatch):
+    import sqlite3
+
+    def full_disk(_entry):
+        raise sqlite3.OperationalError("database or disk is full")
+    monkeypatch.setattr(ctrl.history, "add", full_disk)
+    before = ctrl.settings.data.get("stats", {}).get("dictations", 0)
+    ctrl._record("dictate", "Notes", None, "hello there", "Hello there.", 1.0, 2)
+    assert ctrl.settings.data["stats"]["dictations"] == before + 1
+
+
+def test_a_history_in_use_by_another_parrot_is_not_taken_for_damaged(tmp_path, monkeypatch):
+    """Two builds share one data folder. "Database is locked" must never move a healthy history aside."""
+    import sqlite3
+
+    from parrot.backend.storage import database
+    path = tmp_path / "history.db"
+    History(path).close()
+
+    def locked(_path, _migrations):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(database, "connect", locked)
+    with pytest.raises(sqlite3.OperationalError):
+        History(path)
+    assert path.exists() and not (tmp_path / "history.db.broken").exists()

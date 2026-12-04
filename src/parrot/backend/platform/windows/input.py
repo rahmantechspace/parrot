@@ -19,7 +19,7 @@ import win32clipboard
 import win32con
 
 from parrot.apps import AppContext
-from parrot.backend.core.richtext import cf_html_bytes, text_to_html, wants_html
+from parrot.backend.core.richtext import cf_html_bytes, dropfiles_bytes, text_to_html, wants_html
 from parrot.backend.platform.base import InsertResult
 
 log = logging.getLogger(__name__)
@@ -30,6 +30,7 @@ advapi32 = ctypes.windll.advapi32
 
 # ---------------------------------------------------------------- SendInput
 INPUT_KEYBOARD = 1
+KEYEVENTF_EXTENDEDKEY = 0x0001
 KEYEVENTF_KEYUP = 0x0002
 KEYEVENTF_UNICODE = 0x0004
 VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN, VK_RETURN = 0x11, 0x10, 0x12, 0x5B, 0x5C, 0x0D
@@ -89,6 +90,34 @@ def send_shortcut(*vks):
     downs = [_key(vk) for vk in vks]
     ups = [_key(vk, flags=KEYEVENTF_KEYUP) for vk in reversed(vks)]
     return _send(downs + ups)
+
+
+VK_LEFT, VK_RIGHT = 0x25, 0x27
+
+
+def extend_selection(chars: int) -> bool:
+    """Shift+Left `chars` times (negative: Shift+Right). The arrows are sent as extended keys: without that
+    flag, and with Num Lock on, Windows reads them as the number pad and lets go of Shift."""
+    if not chars:
+        return False
+    vk = VK_LEFT if chars > 0 else VK_RIGHT
+    press = [_key(vk, flags=KEYEVENTF_EXTENDEDKEY), _key(vk, flags=KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP)]
+    ok = _send([_key(VK_SHIFT)])
+    try:
+        left = abs(chars)
+        while left > 0 and ok:
+            n = min(left, 40)
+            ok = _send(press * n)
+            left -= n
+            time.sleep(0.01)                       # a flood of key events gets dropped by some apps
+    finally:
+        _send([_key(VK_SHIFT, flags=KEYEVENTF_KEYUP)])
+    return ok
+
+
+def collapse_selection() -> bool:
+    return _send([_key(VK_RIGHT, flags=KEYEVENTF_EXTENDEDKEY),
+                  _key(VK_RIGHT, flags=KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP)])
 
 
 def send_menu_mask():
@@ -203,18 +232,31 @@ def get_clipboard_text():
             pass   # the clipboard was not open
 
 
-_CF_HTML = None
+_FORMATS: dict[str, int] = {}
 
 
-def _cf_html():
-    global _CF_HTML
-    if _CF_HTML is None:
-        _CF_HTML = win32clipboard.RegisterClipboardFormat("HTML Format")
-    return _CF_HTML
+def _format(name: str) -> int:
+    """The number Windows gives a named clipboard format (the same for every program in this session)."""
+    if name not in _FORMATS:
+        _FORMATS[name] = win32clipboard.RegisterClipboardFormat(name)
+    return _FORMATS[name]
 
 
-def set_clipboard_text(text, html=None, attempts=5):
+def _mark_private() -> None:
+    """Text Parrot puts on the clipboard only to paste it is not the user's copy: keep it out of the clipboard
+    history (Win+V) and out of the clipboard that syncs to their other devices. The clipboard must be open."""
+    zero = (0).to_bytes(4, "little")
+    for name, data in (("ExcludeClipboardContentFromMonitorProcessing", zero),
+                       ("CanIncludeInClipboardHistory", zero), ("CanUploadToCloudClipboard", zero)):
+        try:
+            win32clipboard.SetClipboardData(_format(name), data)
+        except Exception:
+            log.debug("clipboard: could not set %s", name, exc_info=True)
+
+
+def set_clipboard_text(text, html=None, attempts=5, private=False):
     """Put text (and optionally an HTML version, for rich editors) on the clipboard. Never raises.
+    `private`: it is there only to be pasted by Parrot, see `_mark_private`.
 
     Right after a Ctrl+C, the source app (Excel especially) can still be finishing its own clipboard
     work and Windows refuses the write ("The handle is invalid"); a short retry gets through."""
@@ -226,7 +268,9 @@ def set_clipboard_text(text, html=None, attempts=5):
             if text is not None:
                 win32clipboard.SetClipboardData(win32con.CF_UNICODETEXT, text)
             if html:
-                win32clipboard.SetClipboardData(_cf_html(), cf_html_bytes(html))
+                win32clipboard.SetClipboardData(_format("HTML Format"), cf_html_bytes(html))
+            if private:
+                _mark_private()
             return True
         except Exception as e:
             if attempt == attempts - 1:
@@ -245,10 +289,80 @@ def clipboard_seq():
     return user32.GetClipboardSequenceNumber()
 
 
+# What the user may have copied and Parrot must hand back after borrowing the clipboard: text, pictures (a
+# screenshot), files, and the rich forms of text. A fixed list, not "everything there": other formats are
+# made on request by the app that owns them, and asking for all of them can take seconds (Excel offers dozens).
+_KEPT_NAMED = ("HTML Format", "Rich Text Format", "PNG", "Preferred DropEffect")
+
+
+def save_clipboard() -> list[tuple[int, object]] | None:
+    """The user's clipboard, to be given to `restore_clipboard` later: [] when it is empty, None when it could
+    not be read (then nothing is restored, so nothing of the user's is replaced by a guess)."""
+    kept = [win32con.CF_UNICODETEXT, win32con.CF_DIBV5, win32con.CF_DIB, win32con.CF_HDROP,
+            *(_format(n) for n in _KEPT_NAMED)]
+    saved: list[tuple[int, object]] = []
+    if not _open_clipboard():
+        return None
+    try:
+        # the first format listed is the one the app really put there; later ones may be Windows' own conversions
+        listed, fmt = [], win32clipboard.EnumClipboardFormats(0)
+        while fmt:
+            listed.append(fmt)
+            fmt = win32clipboard.EnumClipboardFormats(fmt)
+        picture = next((f for f in listed if f in (win32con.CF_DIBV5, win32con.CF_DIB)), None)
+        for fmt in listed:
+            if fmt not in kept or (fmt in (win32con.CF_DIBV5, win32con.CF_DIB) and fmt != picture):
+                continue
+            try:
+                data = win32clipboard.GetClipboardData(fmt)
+            except Exception:
+                log.debug("clipboard: format %d could not be read", fmt, exc_info=True)
+                continue
+            if fmt == win32con.CF_HDROP and not isinstance(data, bytes):
+                data = dropfiles_bytes(data)              # pywin32 hands back the file names; Windows wants the struct
+            if isinstance(data, (str, bytes)):
+                saved.append((fmt, data))
+    except Exception as e:
+        log.info("clipboard: could not save (%s)", e)
+        return None
+    finally:
+        try:
+            win32clipboard.CloseClipboard()
+        except Exception:
+            pass   # the clipboard was not open
+    return saved
+
+
+def restore_clipboard(saved: list[tuple[int, object]], attempts: int = 5) -> bool:
+    """Put back what `save_clipboard` took. Nothing saved (the clipboard was empty): empty it again."""
+    for attempt in range(attempts):
+        if not _open_clipboard():
+            return False
+        try:
+            win32clipboard.EmptyClipboard()
+            for fmt, data in saved:
+                win32clipboard.SetClipboardData(fmt, data)
+            return True
+        except Exception as e:
+            if attempt == attempts - 1:
+                log.warning("clipboard: could not restore (%s)", e)
+                return False
+        finally:
+            try:
+                win32clipboard.CloseClipboard()
+            except Exception:
+                pass   # the clipboard was not open
+        time.sleep(0.06 * (attempt + 1))
+    return False
+
+
 def get_selected_text(timeout=0.8):
-    """Copy the current selection with Ctrl+C and put the user's clipboard back. Returns the text ("" if none)."""
+    """Copy the current selection with Ctrl+C and put the user's clipboard back. Returns the text ("" if none).
+
+    Not for terminals: there Ctrl+C with nothing selected stops the running program. The caller
+    (`WindowsPlatform.get_selected_text`) does not ask for them."""
     wait_for_hands_off()
-    previous = get_clipboard_text()
+    previous = save_clipboard()
     before = clipboard_seq()
     send_shortcut(VK_CONTROL, ord("C"))
     deadline = time.time() + timeout
@@ -259,8 +373,8 @@ def get_selected_text(timeout=0.8):
             text = get_clipboard_text() or ""
             break
         time.sleep(0.02)
-    if text and previous is not None:
-        set_clipboard_text(previous)            # Ctrl+C was only to read the selection
+    if previous is not None and clipboard_seq() != before:
+        restore_clipboard(previous)             # Ctrl+C was only to read the selection
     return text
 
 
@@ -308,7 +422,7 @@ def insert_text(text, restore=True, verify=True, ctx: AppContext | None = None):
     if not text:
         return InsertResult.OK
     hwnd = user32.GetForegroundWindow()
-    previous = get_clipboard_text() if restore else None
+    previous = save_clipboard() if restore else None
     html = None
     if "\n" in text:
         text = re.sub(r"\r?\n", "\r\n", text)          # Windows line ends: blank lines survive plain-text paste
@@ -317,7 +431,7 @@ def insert_text(text, restore=True, verify=True, ctx: AppContext | None = None):
             rich = rich or wants_html(ctx.key, ctx.categories, ctx.title)
         if rich:
             html = text_to_html(text)
-    if not set_clipboard_text(text, html=html):
+    if not set_clipboard_text(text, html=html, private=True):
         log.warning("paste: could not set the clipboard")
         return InsertResult.FAILED
     if cannot_type_into(hwnd):
@@ -339,7 +453,7 @@ def insert_text(text, restore=True, verify=True, ctx: AppContext | None = None):
     confirmed = before is None or after is None or after != before
     log.info("paste: focus=%s menu_mode=%s hands_off=%s sendinput=%s caret %s->%s confirmed=%s chars=%d",
              focus_cls, menu, hands_off, ok, before, after,
-             "yes" if before and after else "unknown" if confirmed else "NO", len(text))
+             "NO" if not confirmed else "yes" if before and after else "unknown", len(text))
     if not ok:
         return InsertResult.FAILED
     if not confirmed:
@@ -349,14 +463,14 @@ def insert_text(text, restore=True, verify=True, ctx: AppContext | None = None):
         # and never overwrite something the user copied in the meantime.
         def _restore():
             if clipboard_seq() == ours:
-                set_clipboard_text(previous)
+                restore_clipboard(previous)
         threading.Timer(1.0, _restore).start()
     return InsertResult.OK
 
 
 def paste_plain(text: str) -> bool:
     """Paste a chunk without saving/restoring the clipboard (mentions insert several chunks in a row)."""
-    if not set_clipboard_text(text):
+    if not set_clipboard_text(text, private=True):
         return False
     wait_for_hands_off()
     return send_shortcut(VK_CONTROL, ord("V"))

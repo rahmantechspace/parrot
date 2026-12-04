@@ -86,9 +86,9 @@ class _BIH(ctypes.Structure):
 class _PerMonitorDpi:
     """Temporarily make THIS thread per-monitor DPI aware so rects/bitmaps are physical pixels.
 
-    The Parrot process is system-DPI-aware (SetProcessDpiAwareness(1)); on a secondary
-    monitor with a different scale a system-aware thread would get virtualised
-    coordinates and a blurry/cropped capture. The change is thread-local and restored.
+    Qt already makes the process per-monitor DPI aware, so this normally changes nothing. It guards the
+    capture against a thread that is not (a system-aware thread on a second monitor with another scale gets
+    virtualised coordinates and a blurry, cropped picture). The change is thread-local and restored.
     """
 
     def __enter__(self):

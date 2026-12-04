@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from parrot.frontend import icons
@@ -88,15 +87,24 @@ class DictionaryPage(Page):
         mem = self.app.memory
         save = mem.save
         terms = self.card("Words to spell exactly", "Names, products and jargon. Parrot always uses these spellings.")
-        terms.add(_ListEditor([("term", "e.g. Siobhan, Kubernetes, GPT-4o")], mem.data.setdefault("terms", []), save,
-                              "No words yet."))
+        self._editors = []
+        terms.add(self._editor([("term", "e.g. Siobhan, Kubernetes, GPT-4o")], "terms", save, "No words yet."))
         reps = self.card("Replacements", "When Parrot hears or writes the left side, it types the right side. "
                          "Corrections it learns from you appear here too.")
-        reps.add(_ListEditor([("from", "When it writes…"), ("to", "…type this")],
-                             mem.data.setdefault("replacements", []), save, "No replacements yet."))
+        reps.add(self._editor([("from", "When it writes…"), ("to", "…type this")], "replacements", save,
+                              "No replacements yet."))
         snips = self.card("Voice snippets", "Say the trigger on its own and Parrot types the text.")
-        snips.add(_ListEditor([("trigger", "Say… (e.g. “my address”)"), ("text", "…to type this")],
-                              mem.data.setdefault("snippets", []), save, "No snippets yet."))
+        snips.add(self._editor([("trigger", "Say… (e.g. “my address”)"), ("text", "…to type this")], "snippets",
+                               save, "No snippets yet."))
 
+    def _editor(self, fields, key: str, save, empty: str) -> _ListEditor:
+        editor = _ListEditor(fields, self.app.memory.data.setdefault(key, []), save, empty)
+        self._editors.append((editor, key))
+        return editor
 
-_ = Qt
+    def refresh(self):
+        """Show what Parrot learned meanwhile (a correction it picked up, "remember the name ...")."""
+        super().refresh()
+        for editor, key in self._editors:
+            editor.items = self.app.memory.data.setdefault(key, [])
+            editor._render()

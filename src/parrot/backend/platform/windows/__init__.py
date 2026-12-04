@@ -153,6 +153,10 @@ class WindowsPlatform(Platform):
 
     def get_selected_text(self) -> str:
         from parrot.backend.platform.windows.input import get_selected_text
+        # The selection is read by pressing Ctrl+C. In a terminal with nothing selected that key stops the
+        # program that is running (a build, a server, an ssh session), so a terminal is never asked.
+        if "terminal" in self.foreground().categories:
+            return ""
         return get_selected_text()
 
     def get_clipboard(self):
@@ -162,6 +166,15 @@ class WindowsPlatform(Platform):
     def set_clipboard(self, text, html=None):
         from parrot.backend.platform.windows.input import set_clipboard_text
         return set_clipboard_text(text, html=html)
+
+    def extend_selection(self, chars: int) -> bool:
+        from parrot.backend.platform.windows.input import extend_selection, wait_for_hands_off
+        wait_for_hands_off()
+        return extend_selection(chars)
+
+    def collapse_selection(self) -> bool:
+        from parrot.backend.platform.windows.input import collapse_selection
+        return collapse_selection()
 
     def send_key_action(self, action: str) -> bool:
         from parrot.backend.platform.windows.input import KEY_ACTIONS, send_shortcut, wait_for_hands_off

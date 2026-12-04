@@ -116,10 +116,14 @@ def merge_memory(memory, terms=None, replacements=None):
     """Merge new entries into memory dict in place; returns count added."""
     added = 0
     # drop useless spelled-out entries like "S I O B H A N"
-    replacements = [r for r in replacements or [] if not re.fullmatch(r"(\w[\s\-.]+)+\w", (r.get("from") or "").strip())]
+    # what a model sent: keep only entries of the right shape
+    terms = [t for t in terms or [] if isinstance(t, str)] if isinstance(terms, list) else []
+    replacements = [r for r in replacements or [] if isinstance(r, dict) and isinstance(r.get("from"), str)
+                    and isinstance(r.get("to"), str)] if isinstance(replacements, list) else []
+    replacements = [r for r in replacements if not re.fullmatch(r"(\w[\s\-.]+)+\w", r["from"].strip())]
     existing_terms = {t.lower() for t in memory.setdefault("terms", [])}
-    for t in terms or []:
-        t = (t or "").strip()
+    for t in terms:
+        t = t.strip()
         if t and t.lower() not in existing_terms:
             memory["terms"].append(t)
             existing_terms.add(t.lower())

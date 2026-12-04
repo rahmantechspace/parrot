@@ -17,10 +17,14 @@ from parrot.backend.ai import COMMAND, POLISH, AIError
 from parrot.backend.core import actions, cleanup, dictionary, lang, launcher, quick, workplace
 from parrot.backend.core.answers import Answers
 from parrot.backend.core.assistant import (
+    RETRY_INSTRUCTION,
     classify_command,
+    is_retry,
+    revision_request,
 )
 from parrot.backend.core.state import AssistantAI
 from parrot.backend.integrations import sheets
+from parrot.backend.platform.base import squash
 from parrot.backend.prompts.answers import SUMMARY_SYSTEM
 from parrot.backend.prompts.commands import REMEMBER_PROMPT, REWRITE_SYSTEM, command_prompt
 from parrot.backend.prompts.launcher import EMAIL_PROMPT
@@ -29,6 +33,8 @@ from parrot.logs import said
 
 log = logging.getLogger(__name__)
 
+REVISE_ASKED_WITHIN_S = 600    # "change it" after "Hey Parrot" or the command shortcut: the last text, this long
+
 
 class Commands(Answers):
     """Spoken instructions. Builds on `Answers`: an instruction that is a question becomes an answer."""
@@ -36,16 +42,20 @@ class Commands(Answers):
     def _run_command(self, instruction: str, persona, target: AppContext, spoken_s, released) -> None:
         mem = self.memory.data
         app = target.label
-        if self.follow_up_next:
-            self.follow_up_next = False
+        if self.follow_up_sid is not None and self.follow_up_sid == self.processing_sid:
+            self.follow_up_sid = None
             self._answer(instruction, "", target, spoken_s, released, follow_up=True)
             return
         if dictionary.is_remember_command(instruction):
             self.ui.show("working", "Learning…")
             data = self.router.chat_json(COMMAND, REMEMBER_PROMPT, instruction)
-            added = dictionary.merge_memory(mem, data.get("terms"), data.get("replacements"))
+            terms, replacements = data.get("terms"), data.get("replacements")
+            added = dictionary.merge_memory(mem, terms, replacements)
             self.memory.save()
-            learned = ", ".join((data.get("terms") or []) + [r.get("to", "") for r in data.get("replacements") or []])
+            learned = ", ".join(         # the model's JSON is read defensively: only strings are shown
+                [t for t in (terms if isinstance(terms, list) else []) if isinstance(t, str)]
+                + [r["to"] for r in (replacements if isinstance(replacements, list) else [])
+                   if isinstance(r, dict) and isinstance(r.get("to"), str)])
             self._cue("learn")
             self.ui.show("done", f"Remembered {added} item{'s' if added != 1 else ''}", learned[:80], duration=3)
             self.ui.celebrate("learned")
@@ -59,14 +69,33 @@ class Commands(Answers):
         if actions.is_removal(instruction):
             if selected.strip():
                 ok = actions.perform(actions.DELETE_SELECTION, ctx=target)
+                self._writes += 1
                 self.ui.show("done" if ok else "error", "Removed" if ok else "Couldn't remove that", app, duration=1.4)
             else:
                 self._voice_action(actions.parse_action("scratch that"), instruction, target, spoken_s, released)
             return
-        kind = classify_command(instruction, bool(selected.strip()), target.describe(),
-                                ai=AssistantAI(self.router), model="auto")
-        if kind != "sheet" and sheets.is_spreadsheet(target) and sheets.looks_like_request(instruction):
-            kind = "sheet"
+        # "Change it to Friday" with nothing selected, a moment after Parrot typed here: that text is selected
+        # and the instruction is carried out on it, so the new version takes its place.
+        earlier, in_reach = self._last_insert_in(target, REVISE_ASKED_WITHIN_S), ""
+        revising = False
+        if earlier and (is_retry(instruction) or revision_request(instruction, strict=False)):
+            if not selected.strip() and not sheets.is_spreadsheet(target):
+                if self.platform.select_last_insert(earlier, target):
+                    selected = self.platform.get_selected_text() or earlier
+                else:
+                    in_reach = earlier                   # still on the page, but Parrot can't swap it out here
+            revising = squash(selected) == squash(earlier)
+            log.info("command about the last text (%d chars): %s", len(earlier),
+                     "selected" if revising else "not found at the cursor")
+        if revising:
+            kind = "edit"
+            if is_retry(instruction):
+                instruction = RETRY_INSTRUCTION
+        else:
+            kind = classify_command(instruction, bool(selected.strip()), target.describe(),
+                                    ai=AssistantAI(self.router), model="auto")
+            if kind != "sheet" and sheets.is_spreadsheet(target) and sheets.looks_like_request(instruction):
+                kind = "sheet"
         log.info("command %s -> %s (selection %d chars)", said(instruction), kind, len(selected))
         if kind == "answer":
             image = None
@@ -87,16 +116,14 @@ class Commands(Answers):
         user = f"INSTRUCTION: {instruction}"
         if selected.strip():
             user += f"\n\nSELECTED TEXT:\n{selected}"
-        system = command_prompt(persona, mem, app, bool(selected.strip()))
-        addendum = self.rules.prompt_addendum(target, language=lang.resolve(instruction, self.settings))
-        if addendum:
-            system += "\n\n" + addendum
-        rule = workplace.prompt_rule(workplace.tier(target), app)
-        if rule:
-            system += "\n\n" + rule
-        if workplace.is_email(target):
-            system += "\n\n" + workplace.signoff_rule(self.signoff_name(), self.settings.get("signoff_closing") or "",
-                                                      True)
+        elif in_reach:
+            user += ("\n\nTEXT YOU WROTE JUST BEFORE (it stays where it is; the instruction is about it, so "
+                     f"return the complete new version):\n{in_reach}")
+        system = command_prompt(persona, mem, app, bool(selected.strip() or in_reach))
+        rules = self._writing_rules(target, lang.resolve(instruction, self.settings), chat_rule=True,
+                                    always_signoff=True, text=instruction)
+        if rules:
+            system += "\n\n" + rules
         if not selected.strip() and self.settings.get("context_replies", True) and \
                 (is_chat(target) or workplace.is_email(target)):
             on_screen = self.platform.context_text(target, 6000)
@@ -115,7 +142,13 @@ class Commands(Answers):
         self._record("command", app, persona, instruction, result, spoken_s, len(result.split()), before=selected,
                      total_ms=int((time.perf_counter() - released) * 1000))
         if not self._insert_problem(outcome):
-            self.ui.show("done", "Rewritten" if selected.strip() else "Written", f"“{instruction[:60]}”", duration=2)
+            self._remember_insert(result, target)
+            if in_reach:
+                self.ui.show("done", "Written below", "I couldn't replace the earlier text here, so it's still there",
+                             duration=4)
+            else:
+                self.ui.show("done", "Rewritten" if selected.strip() else "Written", f"“{instruction[:60]}”",
+                             duration=2)
             self._cue("done")
             self.ui.celebrate("done")
 
@@ -131,8 +164,7 @@ class Commands(Answers):
             p.open_url(launch.extra["url"])
         elif launch.kind == "email":
             self.ui.show("working", "Drafting the email…", f"“{instruction[:60]}”")
-            system = EMAIL_PROMPT + "\n" + workplace.signoff_rule(
-                self.signoff_name(), self.settings.get("signoff_closing") or "Best regards,", True)
+            system = EMAIL_PROMPT + "\n" + self._signoff_rule(True, closing="Best regards,")
             data = self.router.chat_json(COMMAND, system, instruction, timeout=45)
             if not data.get("body"):
                 return False
@@ -171,7 +203,7 @@ class Commands(Answers):
             got = excel.read_selection()
             if got:
                 selection, top_left = got
-                anchor = anchor or top_left
+                anchor = top_left or anchor          # where Excel says the block is beats what was heard
         block = sheets.parse_tsv(selection or "")
         ai = AssistantAI(self.router)
         big = sum(len(r) for r in block) > sheets.LARGE_BLOCK_CELLS
@@ -248,6 +280,9 @@ class Commands(Answers):
             self.ui.show("info", blocked[0], blocked[1], duration=3.5)
             return
         ok = actions.perform(act, send=self.platform.send_key_action, ctx=target)
+        self._writes += 1
+        if act.kind == "undo_last" or act.name in ("undo", "redo"):
+            self.last_insert = None                      # what Parrot typed may be gone now
         log.info("voice command %s in %s: keys=%s delivered=%s", act.name, target.key,
                  "+".join(actions.chords_for(act, target)) or "none", ok)
         self._record("action", target.label, None, raw, act.describe(), spoken_s, 0,
@@ -311,6 +346,7 @@ class Commands(Answers):
         outcome = self.platform.insert_text(result, restore=self._restore(), ctx=target)
         self._record("command", target.label, None, act.label, result, 0, len(result.split()), before=selected)
         if not self._insert_problem(outcome):
+            self._remember_insert(result, target)
             self.ui.show("done", act.label, target.label, duration=1.6)
             self._cue("done")
             self.ui.celebrate("done")

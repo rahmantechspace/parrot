@@ -42,6 +42,13 @@ def _silent(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _yes_to_questions(monkeypatch):
+    """No test may open a real "are you sure?" window (it would wait for a click for ever)."""
+    from parrot.frontend import widgets
+    monkeypatch.setattr(widgets, "confirm", lambda parent, title, question: True)
+
+
+@pytest.fixture(autouse=True)
 def _no_real_keys(monkeypatch):
     """No test may press a real key or paste into whatever app is in front on the developer's machine."""
     if sys.platform == "darwin":

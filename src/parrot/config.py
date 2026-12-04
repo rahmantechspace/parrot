@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 
 IS_WINDOWS = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
-SETTINGS_VERSION = 9
+SETTINGS_VERSION = 10
 # Where Parrot comes from. A company build (parrot_ext) may point these elsewhere or switch the update feed off
 # (None: "Check for updates" says updates are handed out by whoever installed Parrot, and nothing is fetched).
 HOMEPAGE = "https://github.com/rahmantechspace/parrot"
@@ -58,8 +58,9 @@ def resource_path(name: str = "") -> Path:
 # --------------------------------------------------------------------------- defaults
 def _default_hotkeys() -> dict:
     if IS_MAC:
-        # Ctrl+Space switches input sources on macOS; Option+Space is the usual dictation key there.
-        return {"hotkey": "alt+space", "command_hotkey": "alt+shift+space",
+        # Ctrl+Space and Ctrl+Option+Space switch input sources on macOS, and Option+Space opens ChatGPT's and
+        # other assistants' quick windows. Control+Shift+Space is free; adding Option makes it a command.
+        return {"hotkey": "ctrl+shift+space", "command_hotkey": "ctrl+alt+shift+space",
                 "learn_hotkey": "ctrl+alt+l", "paste_last_hotkey": "ctrl+alt+v"}
     # No Alt on Windows: releasing Alt makes Windows 11 apps jump into their menu and swallow the paste.
     return {"hotkey": "ctrl+space", "command_hotkey": "ctrl+shift+space",
@@ -117,6 +118,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "parrot_forages": True,          # when you're away it looks for seeds on the desktop
     "parrot_hunts": True,            # ...and chases a bug and carries it home
     "notch_peek": True,              # macOS notch: it leans out and preens now and then
+    "notch_hover": True,             # macOS notch: it steps out when the pointer rests on the notch
     "perch_nest": True,              # no notch (Windows, other Macs): a nest at the parrot's perch
     "show_overlay": True,
     "daily_usage_summary": True,     # once a day the parrot shows yesterday's usage (and budget left)
@@ -136,7 +138,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 
 # Shortcuts a user may pick from the list (they can also record any other combination).
 HOTKEY_CHOICES_WIN = ["ctrl+space", "ctrl+shift+space", "ctrl+shift+d", "f8", "f9", "f10"]
-HOTKEY_CHOICES_MAC = ["alt+space", "ctrl+alt+space", "alt+shift+space", "cmd+shift+space", "f5", "f6"]
+HOTKEY_CHOICES_MAC = ["ctrl+shift+space", "ctrl+alt+shift+space", "alt+space", "alt+shift+space", "cmd+shift+space",
+                      "f5", "f6"]
 HOTKEY_CHOICES = HOTKEY_CHOICES_MAC if IS_MAC else HOTKEY_CHOICES_WIN
 
 LANGUAGE_CHOICES = [
@@ -257,7 +260,15 @@ _LEGACY_KEYS = ("api_key", "endpoint", "api_version", "stt_model", "polish_model
 def migrate(settings: Store, personas: Store | None = None) -> None:
     """Upgrade data written by earlier versions and repair invalid values."""
     d = settings.data
-    version = int(d.get("settings_version") or 1)
+    # A file from before settings had a version number reads as version 1, not as the default that was merged
+    # in on loading. A version nobody can read (a hand-edited file) is left alone rather than upgraded blindly.
+    stated = d.get("settings_version") if "settings_version" in settings.loaded_keys or not settings.loaded_keys \
+        else 1
+    try:
+        version = int(stated or 1)
+    except (TypeError, ValueError):
+        version = SETTINGS_VERSION
+        d["settings_version"] = SETTINGS_VERSION
     changed = False
     if version < 5:
         # earlier versions had one built-in provider: its key and model names don't apply to the new providers.
@@ -277,6 +288,14 @@ def migrate(settings: Store, personas: Store | None = None) -> None:
         changed = True
         if personas is not None:
             _migrate_personas(personas)
+    # The steps run oldest first, so a later decision always has the last word.
+    if version == 5:
+        # early 2.0 builds put the parrot in the notch by default: the flying parrot became the default (step 6)
+        d["notch_mode"] = False
+        d["wake_word"] = False                   # was on by default: the mic stayed open (orange dot) all day
+        d["desktop_parrot"] = True               # notch mode used to save "parrot off" when it hid the parrot
+        d["settings_version"] = SETTINGS_VERSION
+        changed = True
     if version < 8 and IS_MAC:
         d["notch_mode"] = True                   # the notch becomes the parrot's nest
         d["settings_version"] = SETTINGS_VERSION
@@ -285,15 +304,16 @@ def migrate(settings: Store, personas: Store | None = None) -> None:
         d["parrot_style"] = "classic"            # the original illustrated parrot is the default again
         d["settings_version"] = SETTINGS_VERSION
         changed = True
-    if version == 5:
-        # early 2.0 builds put the parrot in the notch by default: the flying parrot is the default now
-        d["notch_mode"] = False
-        d["wake_word"] = False                   # was on by default: the mic stayed open (orange dot) all day
-        d["desktop_parrot"] = True               # notch mode used to save "parrot off" when it hid the parrot
-        d["settings_version"] = SETTINGS_VERSION
-        changed = True
     if version < 9:
         changed = _drop_retired_models(d) or changed
+        d["settings_version"] = SETTINGS_VERSION
+        changed = True
+    if version < 10 and IS_MAC:
+        # Option+Space was the default until ChatGPT and others took it for their quick windows. Only the old
+        # defaults are moved; a shortcut the user chose stays.
+        new = _default_hotkeys()
+        if d.get("hotkey") == "alt+space" and d.get("command_hotkey") == "alt+shift+space":
+            d["hotkey"], d["command_hotkey"] = new["hotkey"], new["command_hotkey"]
         d["settings_version"] = SETTINGS_VERSION
         changed = True
     from parrot.backend.platform.hotkeys import HotkeyError, check_user_shortcut

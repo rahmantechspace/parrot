@@ -1,5 +1,5 @@
 """Connect an AI provider: paste a key (or endpoint), Parrot recognises the provider, tests it live and keeps
-the key in the OS keychain. Used by onboarding and Settings → AI providers."""
+the key (see secrets.py for where). Used by onboarding and Settings → AI providers."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QComboBox, QFrame, QGridLayout, QHBoxLayout, QLine
 from parrot import secrets
 from parrot.backend.ai import JOB_LABELS, JOBS
 from parrot.backend.ai.models import catalog, model_cache
-from parrot.frontend import icons, theme
+from parrot.frontend import icons, theme, widgets
 from parrot.frontend.theme import p
 from parrot.frontend.widgets import Button, Pill, StatusLine, label
 
@@ -139,6 +139,7 @@ class ProviderCard(QFrame):
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(8)
         self.combos: dict[str, QComboBox] = {}
+        self._shown: dict[str, str] = {}             # the model each box showed when it was last filled
         r = 0
         for job in JOBS:
             if job not in self.spec.jobs:
@@ -147,7 +148,9 @@ class ProviderCard(QFrame):
             cb = QComboBox()
             cb.setEditable(True)
             cb.setMinimumWidth(260)
-            cb.currentTextChanged.connect(lambda _t, j=job: self._model_changed(j))
+            # picked from the list, or typed and then left: never while a name is still being typed
+            cb.activated.connect(lambda _i, j=job: self._model_changed(j))
+            cb.lineEdit().editingFinished.connect(lambda j=job: self._model_changed(j))
             self.combos[job] = cb
             grid.addWidget(cb, r, 1)
             r += 1
@@ -155,6 +158,7 @@ class ProviderCard(QFrame):
             b.addWidget(self.models_box)
         lay.addWidget(self.body)
         self.body.setVisible(expanded)
+        self._show_chevron(expanded)
         self._fill_models()
         self.refresh()
 
@@ -177,7 +181,7 @@ class ProviderCard(QFrame):
         self.models_box.setVisible(ok and bool(self.combos) and not self.compact)
         self.test_btn.set_busy(False, "Test again" if ok else "Connect")
         if ok and key and not self.key_edit.text():
-            self.key_edit.setPlaceholderText(f"Saved in your keychain ({secrets.mask(key)}). Paste a new key to replace it")
+            self.key_edit.setPlaceholderText(f"Saved on this computer ({secrets.mask(key)}). Paste a new key to replace it")
 
     def set_default(self, is_default: bool):
         self._is_default = bool(is_default)
@@ -191,10 +195,17 @@ class ProviderCard(QFrame):
     def toggle(self):
         vis = not self.body.isVisible()
         self.body.setVisible(vis)
-        self.chev.icon_name = "chevron-down" if not vis else "chevron-right"
-        self.chev.refresh_theme()
+        self._show_chevron(vis)
         if vis and (self.spec.needs_key and not self.connected()):
             QTimer.singleShot(0, self.key_edit.setFocus)
+
+    def _show_chevron(self, open_: bool) -> None:
+        """Pointing right while closed, down while open."""
+        self.chev.icon_name = "chevron-down" if open_ else "chevron-right"
+        self.chev.refresh_theme()
+        hint = "Hide details" if open_ else "Show details"
+        self.chev.setToolTip(hint)
+        self.chev.setAccessibleName(f"{hint}: {self.spec.name}")
 
     def expand(self):
         if not self.body.isVisible():
@@ -219,6 +230,8 @@ class ProviderCard(QFrame):
 
     # ------------------------------------------------------------------ test & save
     def test(self):
+        if getattr(self, "_testing", False):
+            return            # one check at a time: its answer saves the key it checked, not one pasted since
         key = self.key_edit.text().strip() or (secrets.get_key(self.pid) or "")
         url = self.url_edit.text().strip() or None
         if self.spec.needs_key and not key:
@@ -228,6 +241,7 @@ class ProviderCard(QFrame):
             self.result.error("Add the server address first.")
             return
         self._testing = True
+        self._pending = (key, url)
         self.test_btn.set_busy(True, "Checking…")
         self.result.busy(f"Checking with {self.spec.name}…")
 
@@ -235,7 +249,6 @@ class ProviderCard(QFrame):
             ok, msg, models = self.app.controller.router.test(self.pid, key or None, url)
             self._sig.tested.emit(self.pid, ok, msg, models)
         threading.Thread(target=work, daemon=True, name="provider-test").start()
-        self._pending = (key, url)
 
     def _on_tested(self, pid, ok, msg, models):
         self._testing = False
@@ -270,6 +283,9 @@ class ProviderCard(QFrame):
         self.changed.emit(pid)
 
     def remove(self):
+        if not widgets.confirm(self, f"Remove {self.spec.name}",
+                               f"Remove {self.spec.name} and delete its key from this computer?"):
+            return
         secrets.set_key(self.pid, None)
         providers = dict(self.app.settings.get("providers") or {})
         providers.pop(self.pid, None)
@@ -293,14 +309,15 @@ class ProviderCard(QFrame):
             cb.addItems(names)
             cb.setCurrentText(current or (names[0] if names else ""))
             cb.blockSignals(False)
+            self._shown[job] = cb.currentText().strip()
 
     def _model_changed(self, job):
         providers = dict(self.app.settings.get("providers") or {})
         cfg = dict(providers.get(self.pid) or {})
         models = dict(cfg.get("models") or {})
         val = self.combos[job].currentText().strip()
-        if not val:
-            return
+        if not val or models.get(job) == val or (job not in models and val == self._shown.get(job)):
+            return                                   # empty, or what is in use already
         models[job] = val
         cfg["models"] = models
         providers[self.pid] = cfg
@@ -312,20 +329,28 @@ class ProviderCard(QFrame):
 class KeyPasteBox(QFrame):
     """'Paste any API key' - recognises the provider and jumps to its card."""
 
+    WHOLE_KEY = 24            # characters: shorter than this, the key is probably still being typed
+
     def __init__(self, on_detect: Callable[[str, str], None]):
         super().__init__()
         self.setObjectName("Callout")
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(14, 12, 14, 12)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(14, 12, 14, 12)
+        box.setSpacing(6)
+        lay = QHBoxLayout()
         lay.setSpacing(10)
+        box.addLayout(lay)
+        self.hint = label("", "caption", wrap=True)
+        self.hint.hide()
         ic = label()
         ic.setPixmap(icons.pixmap("key", 18, p().accent))
         lay.addWidget(ic)
         self.edit = QLineEdit()
         self.edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.edit.setPlaceholderText("Paste any API key. Parrot recognises the provider")
+        self.edit.setPlaceholderText("Paste any API key. Parrot recognizes the provider")
         self.edit.textChanged.connect(self._changed)
         lay.addWidget(self.edit, 1)
+        box.addWidget(self.hint)
         self.on_detect = on_detect
 
     def _changed(self, text):
@@ -333,4 +358,11 @@ class KeyPasteBox(QFrame):
         pid = catalog.detect_provider(k)
         if pid and catalog.looks_like_key(k):
             self.edit.clear()
+            self.hint.hide()
             self.on_detect(pid, k)
+            return
+        # a whole key that names no provider (Mistral, Azure, a company's own server): say where it goes
+        unknown = len(k) >= self.WHOLE_KEY and " " not in k
+        self.hint.setText("I can't tell which provider this key is from. Open that provider below and paste it "
+                          "there." if unknown else "")
+        self.hint.setVisible(unknown)

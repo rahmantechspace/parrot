@@ -5,7 +5,7 @@
 these words ("please send the report to John") is never hijacked. Matching
 ignores case and punctuation; leading hesitations ("um", "uh") are dropped
 and a trailing "please" is accepted for the non-sending commands. The caller
-strips "Hey Parrot" first (core.split_wake_phrase).
+strips "Hey Parrot" first (lang.split_wake_phrase).
 
 Grammar (after normalisation):
 
@@ -27,7 +27,7 @@ Grammar (after normalisation):
                                                                                   plausible dictation, so not matched)
     go_end        go to the end | go to end | go to the bottom | jump to the end   -> Ctrl+End
     go_start      go to the start/beginning/top | go to start | jump to the start  -> Ctrl+Home
-    cancel        stop | never mind | nevermind | cancel that                  -> nothing sent; the integrator
+    cancel        stop | never mind | nevermind | cancel that                  -> nothing sent; the controller
                                                                                   discards the recording
 
 "Delete the last sentence" is deliberately not supported: no OS has a
@@ -318,8 +318,7 @@ def perform(action: Action, send: Callable[[str], object] | None = None, ctx=Non
     """Execute `action` by pressing its keys through `send(key_action)` (default: the platform backend).
 
     Returns True when every key was delivered (a sender returning None counts as success). "cancel" sends
-    nothing and returns True: the caller discards the recording. "undo_last" undoes once and forgets the
-    remembered insertion.
+    nothing and returns True: the caller discards the recording. "undo_last" undoes once.
     """
     keys = chords_for(action, ctx)
     if send is None:

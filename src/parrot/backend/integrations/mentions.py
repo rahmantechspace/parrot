@@ -36,13 +36,19 @@ def supported(ctx) -> bool:
 
 
 # ----------------------------------------------------------------------------- parsing
-_TRIGGER = re.compile(r"(?:^|(?<=[\s,.;:!?]))(?:please\s+)?(?:tag|mention)(?:\s+(?:to|in))?\s+", re.I)
+_TRIGGER = re.compile(r"(?:^|(?<=[\s,.;:!?\x00]))(?:please\s+)?(?:tag|mention)(?:\s+(?:to|in))?\s+", re.I)
 _STOP = set("""and or but for to with about on in at of from by so then also please can could would will
 should is are was were be been the a an this that these those it its here there now today tomorrow
 yesterday who what when where why how if because as than regarding re ki ni ko ku ke ka ke liye kosam
 tho and also i we you he she they me us him her them my our your their along everyone everybody all
 team cheyyi cheyandi chey karo kar karna kardo kar do pannu pannunga maadi madi""".split())
 _JOIN = re.compile(r"^(?:,|and|&|aur|mariyu|matrum)$", re.I)
+# What may come right before "tag" / "mention" when it is an order to Parrot: the start of the sentence, or a
+# word that only links to it. After anything else it is part of what the user is saying: "Did she mention Ravi
+# yesterday?", "Don't mention Priya in the email", "the price tag Rs 500".
+_ORDER = "\x00"
+_LEADS_IN = re.compile(r"(?:^|[,.;:!?…\x00]|\b(?:and|also|then|plus|please|ok|okay|hi|hello|hey|aur|mariyu|matrum))\s*$",
+                       re.I)
 
 
 def _name_words(words: list, start: int, need_capital: bool = True) -> tuple[list, int]:
@@ -73,14 +79,15 @@ _NAME_FIRST = re.compile(
 def extract(text: str) -> tuple[str, list[str]]:
     """Replace every "tag <name>" with a {{Mn}} token. Returns (text, names); names empty = no mentions."""
     if text:
-        text = _NAME_FIRST.sub(lambda m: "tag " + m.group(1), text)
+        # the name-first forms are orders wherever they stand: mark them, so the check below lets them through
+        text = _NAME_FIRST.sub(lambda m: _ORDER + "tag " + m.group(1), text)
     if not text or not _TRIGGER.search(text):
-        return text, []
+        return (text or "").replace(_ORDER, ""), []
     names: list[str] = []
     out = []
     pos = 0
     for m in _TRIGGER.finditer(text):
-        if m.start() < pos:
+        if m.start() < pos or not _LEADS_IN.search(text[:m.start()]):
             continue
         rest = text[m.end():]
         words = rest.split(" ")
@@ -118,7 +125,7 @@ def extract(text: str) -> tuple[str, list[str]]:
         out.append(trail)
         pos = m.end() + consumed
     out.append(text[pos:])
-    result = re.sub(r"[ \t]{2,}", " ", "".join(out)).strip()
+    result = re.sub(r"[ \t]{2,}", " ", "".join(out).replace(_ORDER, "")).strip()
     return result, names
 
 

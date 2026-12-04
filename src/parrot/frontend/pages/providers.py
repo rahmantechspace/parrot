@@ -8,7 +8,7 @@ import os
 import threading
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QHBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QWidget
 
 from parrot.backend.ai import JOB_LABELS, JOBS
 from parrot.backend.ai.models import catalog, model_cache
@@ -26,8 +26,8 @@ class ProvidersPage(Page):
     _models_ready = Signal()
 
     title = "AI providers"
-    subtitle = ("Parrot works with the AI you choose. Paste a key and it connects. Your key stays in your "
-                "computer's keychain and goes only to that provider.")
+    subtitle = ("Parrot works with the AI you choose. Paste a key and it connects. Your key is stored only on "
+                "this computer and goes only to that provider.")
     icon = "key"
 
     def build(self):
@@ -41,11 +41,8 @@ class ProvidersPage(Page):
         self.default_box.setMinimumWidth(220)
         self.default_box.activated.connect(self._default_picked)
         self.default_row = SettingRow("Use", "Automatic uses the first connected provider and can race two for "
-                                      "speed. Pick one to spend only that key.", self.default_box)
+                                      "speed. Pick one to use only that provider.", self.default_box)
         self.summary.add(self.default_row)
-        self.summary_rows = QWidget()
-        self.summary_lay = QHBoxLayout(self.summary_rows)
-        self.summary.add(self.summary_rows)
         grid_host = QWidget()
         from PySide6.QtWidgets import QGridLayout
         grid = QGridLayout(grid_host)
@@ -85,7 +82,6 @@ class ProvidersPage(Page):
         self.summary.add(self.voice_row)
         self.models_note = label("", "caption", wrap=True)
         self.summary.add(self.models_note)
-        self.summary_rows.hide()
         # providers
         self.content.addWidget(label("CLOUD PROVIDERS", "overline"))
         for pid in MAIN:
@@ -103,7 +99,7 @@ class ProvidersPage(Page):
                             lambda on: self._set("hedge_polish", on))
         opts.add(SettingRow("Race two providers for clean-up",
                             "With Automatic: sends dictation clean-up to two providers at once and uses whichever "
-                            "answers first. Faster, but spends both keys. Off whenever you pick one provider above.",
+                            "answers first. Faster, but uses credit on both. Off whenever you pick one provider above.",
                             self.hedge))
         budget = QDoubleSpinBox()
         budget.setRange(0, 10000)
@@ -112,6 +108,7 @@ class ProvidersPage(Page):
         budget.setSpecialValueText("No budget")
         budget.setValue(float(self.settings.get("budget_monthly_usd") or 0))
         budget.setFixedWidth(130)
+        budget.setKeyboardTracking(False)            # typing "250" is one change, not three
         budget.valueChanged.connect(lambda v: self._set("budget_monthly_usd", v or None))
         opts.add(SettingRow("Monthly budget", "Parrot warns you at 80% and 95% (estimated from your usage).",
                             budget))
@@ -275,6 +272,3 @@ class ProvidersPage(Page):
                                  if n else "Pick a model for each job, or type any model name your account has.")
         for c in self.cards.values():
             c.refresh()
-
-
-_ = (Qt, catalog)

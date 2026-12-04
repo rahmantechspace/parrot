@@ -53,10 +53,13 @@ _spec(id="openai", name="OpenAI", kind="openai", base_url="https://api.openai.co
       # Lists are best first; Parrot uses the first one the account really has. Models OpenAI has announced
       # the end of are not here and not used at all (RETIRED below). OpenAI reads aloud through its Realtime
       # model: the /audio/speech voices stop on 6 Jan 2027.
-      defaults={STT: "gpt-transcribe", POLISH: "gpt-6-luna", COMMAND: "gpt-5.6-terra",
+      # Clean-up is waited on after every dictation, so it gets the quickest model that writes as well:
+      # measured on 5 Dec 2026 with Parrot's own prompt, gpt-5.4-mini 0.9 s against 1.5 s for gpt-6-luna
+      # (same text from both, also for Hindi in English letters). Thinking less did not make gpt-6-luna faster.
+      defaults={STT: "gpt-transcribe", POLISH: "gpt-5.4-mini", COMMAND: "gpt-5.6-terra",
                 VISION: "gpt-6-luna", TTS: "gpt-realtime-2.1-mini"},
       suggestions={STT: ["gpt-transcribe"],
-                   POLISH: ["gpt-6-luna", "gpt-5.6-luna"],
+                   POLISH: ["gpt-5.4-mini", "gpt-6-luna", "gpt-5.6-luna"],
                    COMMAND: ["gpt-6.1-terra", "gpt-5.6-terra", "gpt-6-luna"],
                    VISION: ["gpt-6-luna", "gpt-5.6-luna"],
                    TTS: ["gpt-realtime-2.1-mini"]})
@@ -67,12 +70,14 @@ _spec(id="xai", name="xAI Grok", kind="xai", base_url="https://api.x.ai/v1",
       jobs=frozenset({STT, POLISH, COMMAND, VISION, TTS}),
       # Names from xAI's model page on 26 Nov 2026. Clean-up is waited on, so it gets the model that does not
       # stop to think. The grok-4-fast names are no longer listed there; they stay last for accounts that
-      # still have them.
+      # still have them. A spoken instruction is waited on too: measured on 5 Dec 2026 ("rewrite this email
+      # with action items"), the non-reasoning model answered in 1.0 s and grok-4.3 in 11 to 15 s, with the
+      # same content. Screen questions keep grok-4.3.
       defaults={STT: "grok-voice-transcribe-2.0", POLISH: "grok-4.20-0309-non-reasoning",
-                COMMAND: "grok-4.3", VISION: "grok-4.3", TTS: "grok-tts"},
+                COMMAND: "grok-4.20-0309-non-reasoning", VISION: "grok-4.3", TTS: "grok-tts"},
       suggestions={STT: ["grok-voice-transcribe-2.0"],
                    POLISH: ["grok-4.20-0309-non-reasoning", "grok-4.3", "grok-4-fast-non-reasoning"],
-                   COMMAND: ["grok-4.3", "grok-4.7", "grok-4.20-0309-non-reasoning", "grok-4-fast-non-reasoning"],
+                   COMMAND: ["grok-4.20-0309-non-reasoning", "grok-4-fast-non-reasoning", "grok-4.3", "grok-4.7"],
                    VISION: ["grok-4.3", "grok-4.7", "grok-4-fast-non-reasoning"],
                    TTS: ["grok-tts"]})
 
@@ -135,7 +140,7 @@ _spec(id="lmstudio", name="LM Studio", kind="openai", base_url="http://localhost
       key_url="https://lmstudio.ai/", needs_key=False, local=True, jobs=_ALL_TEXT, defaults={}, suggestions={})
 
 _spec(id="azure", name="Azure OpenAI", kind="openai", base_url="",
-      tagline="Your organisation's Azure OpenAI resource (uses your deployment names as models).",
+      tagline="Your organization's Azure OpenAI resource (uses your deployment names as models).",
       badge="Enterprise", key_url="https://portal.azure.com/", key_hint="Azure key", needs_base_url=True,
       auth_header="api-key", jobs=frozenset({STT, POLISH, COMMAND, VISION, TTS}), defaults={}, suggestions={})
 

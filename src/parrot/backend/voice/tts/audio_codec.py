@@ -7,7 +7,7 @@ import io
 import re
 import struct
 from collections.abc import Callable, Sequence
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 
 import numpy as np
 
@@ -204,12 +204,11 @@ class Pipeline:
         while True:
             if cancelled():
                 return None
-            try:
-                result = fut.result(timeout=poll)
-            except TimeoutError:
+            if not fut.done():
+                wait([fut], timeout=poll)
                 continue
             self._fill(i + 1)                      # keep `lookahead` requests in flight
-            return result
+            return fut.result()                    # its own error too, a TimeoutError included
 
     def cancel(self):
         for f in self.futures:

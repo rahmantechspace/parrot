@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import math
 import time
+from functools import lru_cache
 
 from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, QRectF, Qt, QTimer
-from PySide6.QtGui import QGuiApplication, QLinearGradient, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QDesktopServices, QGuiApplication, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QTextBrowser, QVBoxLayout, QWidget
 
 from parrot.backend.core.assistant import plain_text
@@ -66,6 +67,7 @@ class AnswerCard(FloatingWindow):
         self.question = ""
         self.app_label = ""
         self.alive = True
+        self._closed_while_waiting = False
         self._anchor = (QPoint(400, 400), "right")
         self.body = QWidget(self)
         self.lay = QVBoxLayout(self.body)
@@ -80,6 +82,7 @@ class AnswerCard(FloatingWindow):
         self._anchor = (point, side)
 
     def show_thinking(self, question: str, app_label: str = "", preview: str = ""):
+        self._closed_while_waiting = False              # a new question: its answer is wanted
         self.state, self.question, self.app_label = "thinking", (question or "").strip(), app_label or ""
         self._status_text = preview or "Thinking…"
         self._rebuild()
@@ -102,14 +105,24 @@ class AnswerCard(FloatingWindow):
             self._rebuild()
 
     def show_answer(self, text: str, kind: str = "answer"):
+        if self._take_dismissal():
+            return
         self.state, self.answer, self.kind = "answer", (text or "").strip(), kind
         self._rebuild()
 
     def show_error(self, message: str):
+        if self._take_dismissal():
+            return
         self.state, self.answer = "error", message or "Something went wrong."
         self._rebuild()
 
+    def _take_dismissal(self) -> bool:
+        """The user closed the card while this answer was still coming: it stays closed, the answer is dropped."""
+        dismissed, self._closed_while_waiting = self._closed_while_waiting, False
+        return dismissed
+
     def close_card(self):
+        self._closed_while_waiting = self.state in ("thinking", "writing")
         self.alive = False
         self.app.controller.stop_speaking()
         self._fade.stop()
@@ -186,7 +199,10 @@ class AnswerCard(FloatingWindow):
     def _text_view(self) -> QTextBrowser:
         c = p()
         view = QTextBrowser()
-        view.setOpenExternalLinks(True)
+        # The answer is written by a model, sometimes from what was on the screen: a link in it opens only when
+        # it is an ordinary web address, never a file or another program's own kind of link.
+        view.setOpenLinks(False)
+        view.anchorClicked.connect(_open_web_link)
         view.setFrameShape(QTextBrowser.Shape.NoFrame)
         view.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         view.setStyleSheet(f"QTextBrowser {{ background: transparent; border: none; padding: 0; "
@@ -295,7 +311,8 @@ class AnswerCard(FloatingWindow):
             # a thin animated accent line along the top edge
             t = (time.time() * 0.8) % 1.0
             w = self._panel.width()
-            x = self._panel.left() + 18 + (w - 36) * (0.5 - 0.5 * math.cos(t * math.tau))
+            # the 48 px line travels between the rounded corners, never over them
+            x = self._panel.left() + 42 + (w - 84) * (0.5 - 0.5 * math.cos(t * math.tau))
             g.setPen(Qt.PenStyle.NoPen)
             g.setBrush(qcolor(c.accent, 0.8))
             g.drawRoundedRect(QRectF(x - 24, self._panel.top() + 1, 48, 2.5), 1.2, 1.2)
@@ -329,11 +346,23 @@ def _clear_layout(lay):
 MONO = ["SF Mono", "Menlo", "Cascadia Mono", "Consolas", "Courier New"]
 
 
+def _open_web_link(url) -> None:
+    if url.scheme().lower() in ("http", "https"):
+        QDesktopServices.openUrl(url)
+
+
+@lru_cache(maxsize=1)
+def _mono_family() -> str:
+    """The monospace font for code. Looked up once: a streamed answer restyles its code with every new piece."""
+    from PySide6.QtGui import QFontDatabase
+    fams = set(QFontDatabase.families())
+    return next((f for f in MONO if f in fams), QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family())
+
+
 def style_code(doc, background: str) -> None:
     """Markdown code spans/blocks: a real monospace font on a subtle tint."""
-    from PySide6.QtGui import QFontDatabase, QTextCharFormat, QTextCursor
-    fams = set(QFontDatabase.families())
-    mono = next((f for f in MONO if f in fams), QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family())
+    from PySide6.QtGui import QTextCharFormat, QTextCursor
+    mono = _mono_family()
     block = doc.begin()
     while block.isValid():
         it = block.begin()
@@ -353,4 +382,4 @@ def style_code(doc, background: str) -> None:
         block = block.next()
 
 
-__all__ = ["AnswerCard", "theme"]
+__all__ = ["AnswerCard"]

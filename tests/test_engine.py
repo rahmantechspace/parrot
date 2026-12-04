@@ -1,3 +1,5 @@
+import pytest
+
 from parrot import config
 from parrot.backend.core import cleanup, dictionary, styles
 from parrot.backend.prompts.commands import command_prompt
@@ -151,3 +153,71 @@ def test_a_misspelt_dictionary_word_sends_the_sentence_to_the_ai():
     assert cleanup.quick_format("Please ask Shivon to review the Kubernetes rollout plan today.", terms=terms) is None
     assert cleanup.quick_format("Please send the Kubernetes rollout plan before the meeting on Friday.", terms=terms)
     assert cleanup.quick_format("Please ask Siobhan to review the Kubernetis rollout plan today.", terms=terms) is None
+
+
+def test_abbreviations_and_units_that_look_like_filler_sounds_are_kept():
+    from parrot.backend.core import cleanup
+    assert cleanup.quick_format("Go to the ER") == "Go to the ER."
+    assert cleanup.basic_cleanup("She went to the ER yesterday.") == "She went to the ER yesterday."
+    assert cleanup.basic_cleanup("The gap is 5 mm wide.") == "The gap is 5 mm wide."
+    assert cleanup.basic_cleanup("Um, I think, uh, we should go") == "I think, we should go"
+    assert cleanup.basic_cleanup("Er, I am not sure") == "I am not sure"
+
+
+def test_new_line_as_a_thing_is_not_a_line_break():
+    from parrot.backend.core import cleanup
+    said = "We are launching a new line of products."
+    assert cleanup.basic_cleanup(said) == said
+    assert cleanup.basic_cleanup("The new paragraph reads well.") == "The new paragraph reads well."
+    assert cleanup.basic_cleanup("First point new line second point") == "First point\nsecond point"
+    assert cleanup.basic_cleanup("Intro. New paragraph. Details") == "Intro.\n\nDetails"
+
+
+def test_a_models_dictionary_reply_of_the_wrong_shape_does_no_harm():
+    from parrot.backend.core import dictionary
+    mem = {"terms": [], "replacements": []}
+    assert dictionary.merge_memory(mem, "Siobhan", "x to y") == 0
+    assert dictionary.merge_memory(mem, ["Siobhan", 7, None], [{"from": "shavon", "to": "Siobhan"}, "junk",
+                                                               {"from": 3, "to": "x"}]) == 2
+    assert mem == {"terms": ["Siobhan"], "replacements": [{"from": "shavon", "to": "Siobhan"}]}
+
+
+def test_a_settings_file_of_the_wrong_kind_never_stops_the_app(tmp_path):
+    from parrot.backend.storage.json_store import Store
+    for junk in ("[]", "null", '"text"', "3"):
+        path = tmp_path / "settings.json"
+        path.write_text(junk, encoding="utf-8")
+        assert Store(path, {"a": 1}).get("a") == 1
+
+
+def test_settings_upgrades_run_oldest_first_and_survive_a_bad_version(tmp_path, monkeypatch):
+    import json
+
+    from parrot import config
+    from parrot.backend.storage.json_store import Store
+    path = tmp_path / "settings.json"
+    monkeypatch.setattr(config, "IS_MAC", True)
+    path.write_text(json.dumps({"settings_version": 5, "notch_mode": True}), encoding="utf-8")
+    s = Store(path, config.DEFAULT_SETTINGS)
+    config.migrate(s)
+    assert s.get("notch_mode") is True and s.get("wake_word") is False       # step 8 has the last word
+    path.write_text(json.dumps({"settings_version": "abc", "theme": "dark"}), encoding="utf-8")
+    s = Store(path, config.DEFAULT_SETTINGS)
+    config.migrate(s)                                                         # used to raise at start
+    assert s.get("theme") == "dark" and s.get("settings_version") == config.SETTINGS_VERSION
+    path.write_text(json.dumps({"api_key": "x", "your_name": "Sam", "wake_word": True}), encoding="utf-8")
+    s = Store(path, config.DEFAULT_SETTINGS)
+    config.migrate(s)                                                         # a file from before versions
+    assert "api_key" not in s.data and s.get("signoff_name") == "Sam" and s.get("wake_word") is False
+
+
+def test_a_speech_job_that_times_out_is_reported_not_waited_for_forever():
+    from concurrent.futures import ThreadPoolExecutor
+
+    from parrot.backend.voice.tts.audio_codec import Pipeline
+
+    def job(_item):
+        raise TimeoutError("the socket timed out")
+    with ThreadPoolExecutor(1) as pool:
+        with pytest.raises(TimeoutError):
+            Pipeline(job, ["a"], pool).get(0)

@@ -48,7 +48,7 @@ class FloatingWindow(QWidget):
                 _platform.get().make_floating(self, interactive=self._interactive, level=self._level)
 
     def nativeEvent(self, event_type, message):
-        # Windows: a click must not activate this window (Tk/Qt would otherwise steal focus on click).
+        # Windows: a click must not activate this window (Qt would otherwise take focus on click).
         if sys.platform == "win32" and event_type == b"windows_generic_MSG":
             try:
                 import ctypes.wintypes as wt

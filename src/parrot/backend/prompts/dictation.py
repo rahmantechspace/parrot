@@ -48,13 +48,25 @@ LANG_POLISH_NOTES = {
 # added by core/rules.py for speakers who mix Hindi, Telugu or Tamil with English
 ROMANIZED_INSTRUCTION = (
     "CODE-SWITCHING (romanized; this overrides the LANGUAGE/script rules above): the user mixes Hindi/Urdu, "
-    "Telugu, Tamil, Kannada and English - often several of them in one sentence (Hinglish, Tenglish, "
-    "Tanglish, and mixes like Telugu + Hindi). Keep each word in the language it was said in. "
+    "Telugu, Tamil, Kannada, Gujarati, Marathi, Malayalam, Punjabi, Bengali and English - often several of "
+    "them in one sentence (Hinglish, Tenglish, Tanglish, and mixes like Telugu + Hindi). Keep each word in "
+    "the language it was said in. "
     "Write the WHOLE text in Latin script, "
-    "romanized the way people type it in chat - Hindi/Urdu: 'Matlab main bata rahi hoon, meeting kal 4 baje "
-    "hai'; Telugu: 'Nenu repu office ki vastanu'; Tamil: 'Naan naalaikku office-ku varen' - never "
-    "Devanagari, Urdu/Arabic, Telugu or Tamil script, even when the transcript is in that script. English "
-    "words stay English. Do not translate anything; keep the user's wording, fix only spelling/punctuation."
+    "romanized the way people type it in chat, spelled by sound (Hindi 'kya haal hai', Telugu 'chala "
+    "bagundi', Tamil 'romba nandri') - never "
+    "Devanagari, Urdu/Arabic, Telugu, Tamil, Kannada, Gujarati or any other Indian script, even when the "
+    "transcript is in that script (then write the same words in Latin letters). English "
+    "words stay English. Do not translate anything; keep the user's wording, fix only spelling/punctuation. "
+    "Whatever the language (also one not named here: Malayalam, Odia, Assamese ...), write the user's own "
+    "words, never another language's words for the same thing: each word is "
+    "written by its sound, in Latin script."
+)
+
+# a second, single-purpose request when the clean-up left an Indian script in its answer
+IN_LATIN_LETTERS = (
+    "Write the user's text again in Latin (English) letters, the way people type it in chat: the same words in "
+    "the same language, each spelled by its sound. Do not translate anything and do not change the wording. "
+    "English words stay English. Keep the punctuation and line breaks. Output only the text."
 )
 
 

@@ -174,11 +174,15 @@ class AppsPage(Page):
                                                       "browser") if c in cats), "apps")
             text = app_name(k) + ("   •" if k in configured else "")
             it = QListWidgetItem(icons.icon(icon if icon in icons.names() else "apps", p().text2, 16), text)
-            it.setToolTip("Customised" if k in configured else "Using its writing style")
+            it.setToolTip("Customized" if k in configured else "Using its writing style")
             self.list.addItem(it)
         self.list.setCurrentRow(keys.index(self.sel) if self.sel in keys else -1)
         self.list.blockSignals(False)
         self._load()
+
+    def has_unsaved_edits(self) -> bool:
+        picked_tone = bool(self.sel) and self.tone != self.rules.get(self.sel).get("tone")
+        return picked_tone or super().has_unsaved_edits()
 
     def _picked_row(self, i: int):
         if 0 <= i < len(self._keys):

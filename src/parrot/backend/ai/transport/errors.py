@@ -6,8 +6,6 @@ from __future__ import annotations
 class AIError(Exception):
     """Something went wrong with an AI request. `str(e)` is safe to show to the user."""
 
-    retryable = False
-    network = False
     status: int | None = None
     provider: str = ""
     model: str = ""
@@ -23,7 +21,6 @@ class AIError(Exception):
 
 class RetryableError(AIError):
     """Timeouts, 429 rate limits, 5xx: worth retrying (with backoff) or trying another model."""
-    retryable = True
 
 
 class RateLimitError(RetryableError):
@@ -37,7 +34,6 @@ class RateLimitError(RetryableError):
 
 class NetworkError(RetryableError):
     """The provider can't be reached at all (offline, DNS, proxy, firewall)."""
-    network = True
 
 
 class AuthError(AIError):
@@ -50,6 +46,12 @@ class QuotaError(AIError):
 
 class ModelError(AIError):
     """This model doesn't exist or doesn't support this request: try another model."""
+
+    @property
+    def retired(self) -> bool:
+        """The provider said this very model is gone (a 404 that names it, or one from the provider's own
+        client). A bare 404 is a wrong address and says nothing about the model."""
+        return self.status == 404 and (not self.body or "model" in self.body.lower())
 
 
 class RefusalError(AIError):

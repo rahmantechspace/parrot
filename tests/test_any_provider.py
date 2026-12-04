@@ -191,3 +191,59 @@ def test_a_busy_model_rests_for_the_providers_time_and_the_account_stays_usable(
     ordered = custom._ordered("command")
     assert ordered[0].provider == "custom" and ordered[0] != first
     assert not custom._benched(Route("custom", "acme-whisper"))    # other jobs are untouched
+
+
+@pytest.mark.parametrize("body", [
+    "Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead.",
+    "Unsupported value: 'temperature' is not supported with this model.",
+    "Thinking level is not supported for this model.",
+    "thinking_budget is not supported by this model"])
+def test_a_rejected_setting_is_not_a_missing_model(body):
+    """These used to read as "the model was retired": no retry without the setting, and ten minutes on the bench."""
+    import json
+    with pytest.raises(AIError) as e:
+        http.raise_for(_resp(400, json.dumps({"error": {"message": body}})), "azure", "my-deploy")
+    assert not isinstance(e.value, ModelError) and e.value.status == 400
+
+
+def test_a_wrong_address_is_not_a_retired_model():
+    with pytest.raises(ModelError) as e:                       # still a reason to ask the next route
+        http.raise_for(_resp(404, "404 page not found"), "custom", "m")
+    assert not e.value.retired and "URL" in str(e.value)
+    with pytest.raises(ModelError) as e:
+        http.raise_for(_resp(404, '{"error": {"message": "The model `m` does not exist"}}'), "openai", "m")
+    assert e.value.retired
+    with pytest.raises(ModelError):
+        http.raise_for(_resp(400, '{"error": {"message": "The model `m` has been decommissioned"}}'), "groq", "m")
+
+
+def test_every_built_in_model_is_classified_for_the_job_it_is_listed_for():
+    """`classify_model` decides what a fetched model list offers. A default it does not recognise for its own
+    job disappears from the choices as soon as the list is fetched."""
+    from parrot.backend.ai.models.catalog import SPECS
+    from parrot.backend.ai.providers.openai_compat import classify_model
+    missed = []
+    for pid, spec in SPECS.items():
+        if spec.kind not in ("openai", "xai"):
+            continue
+        named = {(job, m) for job, m in spec.defaults.items() if m}
+        named |= {(job, m) for job, ms in spec.suggestions.items() for m in ms}
+        missed += [f"{pid}:{m} for {job}" for job, m in sorted(named) if job not in classify_model(m)]
+    assert not missed, missed
+
+
+def test_non_reasoning_models_keep_their_temperature():
+    from parrot.backend.ai.providers.openai_compat import _REASONING
+    for m in ("grok-4.20-0309-non-reasoning", "grok-4-fast-non-reasoning"):
+        assert not _REASONING.search(m), m
+    for m in ("grok-4.3", "gpt-6-luna", "o3", "grok-4-fast-reasoning", "openai/gpt-5.6-terra", "deepseek-reasoner"):
+        assert _REASONING.search(m), m
+
+
+def test_openrouter_requests_are_not_counted_as_free():
+    from parrot.backend.ai import usage
+    from parrot.backend.ai.models.catalog import SPECS
+    for model in {m for m in SPECS["openrouter"].defaults.values() if m}:
+        maker = model.split("/")[0]
+        if maker in usage._MAKERS:
+            assert usage.estimate_cost(f"openrouter:{model}", 1_000_000, 1_000_000), model

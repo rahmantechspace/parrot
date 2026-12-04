@@ -21,6 +21,7 @@ from parrot.backend.ai.transport.errors import (
     ModelError,
     NetworkError,
     QuotaError,
+    RateLimitError,
     RefusalError,
     RetryableError,
 )
@@ -32,6 +33,14 @@ _EFFORT = re.compile(r"claude-(opus-(4-[5-9]|5)|sonnet-5|fable|mythos)", re.I)
 # Models that accept the "default" server-side fallback form.
 _FALLBACK = re.compile(r"claude-(opus-5|fable-5-1|sonnet-5-5)", re.I)
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
+
+class _Passed(Exception):
+    """Carries an error raised by the caller's `on_text` out of the block that maps Anthropic's own errors."""
+
+    def __init__(self, error: Exception):
+        super().__init__(str(error))
+        self.error = error
 
 
 class AnthropicProvider(Provider):
@@ -63,7 +72,13 @@ class AnthropicProvider(Provider):
         if isinstance(e, anthropic.NotFoundError):
             return ModelError(f"Anthropic doesn't offer {model} (or it was retired).", status=status, **kw)
         if isinstance(e, anthropic.RateLimitError):
-            return RetryableError("Anthropic is busy (rate limit). Trying again…", status=status, **kw)
+            # rest this model for as long as Anthropic says, like every other provider's rate limit
+            try:
+                wait_s = float(e.response.headers.get("retry-after") or "")
+            except (AttributeError, TypeError, ValueError):
+                wait_s = 30.0
+            return RateLimitError(f"Anthropic's limit for {model or 'this model'} is used up for now.",
+                                  retry_s=max(5.0, min(wait_s, 3600.0)), status=status, **kw)
         if isinstance(e, anthropic.BadRequestError):
             if "credit balance" in low or "billing" in low:
                 return QuotaError("Your Anthropic account is out of credit. Top it up, or switch provider.",
@@ -133,8 +148,13 @@ class AnthropicProvider(Provider):
             with opened as stream:
                 for piece in stream.text_stream:
                     if piece:
-                        on_text(piece)
+                        try:
+                            on_text(piece)
+                        except Exception as shown:            # the caller's own fault is not Anthropic's
+                            raise _Passed(shown) from shown
                 resp = stream.get_final_message()
+        except _Passed as p:
+            raise p.error from None
         except Exception as e:
             raise self._map_error(e, model) from e
         return self._result(resp, model)
@@ -147,17 +167,20 @@ class AnthropicProvider(Provider):
             raise self._map_error(e, "") from e
         return [ModelInfo(id=i, name=i, jobs=frozenset({POLISH, COMMAND, VISION})) for i in ids]
 
+    def _address(self) -> str:
+        return (self.base_url or "https://api.anthropic.com").rstrip("/") + "/"
+
     def warm(self) -> None:
         try:
             from parrot.backend.ai.transport import http
-            http.session().head("https://api.anthropic.com/", timeout=(4, 4))
+            http.session().head(self._address(), timeout=(4, 4))
         except Exception:
             pass   # a head start only: the real request reports a connection problem
 
     def reachable(self, timeout: float = 4.0) -> bool:
         try:
             from parrot.backend.ai.transport import http
-            http.session().head("https://api.anthropic.com/", timeout=(timeout, timeout))
+            http.session().head(self._address(), timeout=(timeout, timeout))
             return True
         except Exception:
             return False

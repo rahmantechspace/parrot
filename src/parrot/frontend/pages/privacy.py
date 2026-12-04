@@ -5,11 +5,12 @@ from __future__ import annotations
 import sys
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QMessageBox, QVBoxLayout
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QVBoxLayout
 
 from parrot.backend import platform as _platform
 from parrot.backend.platform.base import PERMISSIONS
 from parrot.backend.storage.history import KEEP_CHOICES
+from parrot.frontend import widgets
 from parrot.frontend.pages.base import Page
 from parrot.frontend.widgets import Button, Pill, SettingRow, Toggle, label
 
@@ -46,17 +47,17 @@ class PrivacyPage(Page):
             self.perm_rows[name] = (pill, btn)
         access = self.card("What Parrot may do")
         access.add(SettingRow("Look at my screen when I ask about it", "Only the window you're in, only for that "
-                              "question, never saved.", Toggle(bool(s.get("screen_context")),
-                                                               lambda on: self._screen(on))))
+                              "question, never saved.", self.track(Toggle(bool(s.get("screen_context")),
+                                                                          lambda on: self._screen(on)),
+                                                                   "screen_context")))
         access.add(SettingRow("Read the conversation I'm replying to", "When you ask Parrot to write a reply in a "
                               "chat or email, it reads the visible conversation so the reply fits.",
-                              Toggle(bool(s.get("context_replies", True)), lambda on: s.set("context_replies", on))))
+                              self.setting_toggle("context_replies", True)))
         access.add(SettingRow("Learn from my corrections", "After Parrot types, it re-reads only its own text a "
                               "little later and learns words you fixed.",
-                              Toggle(bool(s.get("auto_learn", True)), lambda on: s.set("auto_learn", on))))
+                              self.setting_toggle("auto_learn", True)))
         access.add(SettingRow("Put my clipboard back", "Parrot pastes through the clipboard, then restores what "
-                              "you had copied.", Toggle(bool(s.get("restore_clipboard", True)),
-                                                        lambda on: s.set("restore_clipboard", on))))
+                              "you had copied.", self.setting_toggle("restore_clipboard", True)))
         data = self.card("Your data")
         keep = QComboBox()
         for days, text in KEEP_CHOICES.items():
@@ -72,10 +73,21 @@ class PrivacyPage(Page):
         row.addStretch(1)
         data.add(row)
         self._asked: set = set()
+        self._ticking = False
         self.refresh()
         self._timer = QTimer(self, interval=2500)
-        self._timer.timeout.connect(self.refresh)
+        self._timer.timeout.connect(self._tick)
         self._timer.start()
+
+    def _tick(self):
+        """Has a permission changed in System Settings meanwhile? Only worth asking while the page is on screen."""
+        if not self.isVisible():
+            return
+        self._ticking = True
+        try:
+            self.refresh()
+        finally:
+            self._ticking = False
 
     def _screen(self, on):
         self.settings.set("screen_context", on)
@@ -93,8 +105,7 @@ class PrivacyPage(Page):
         self.app.refresh_ui()
 
     def _clear_history(self):
-        if QMessageBox.question(self, "Clear history", "Delete all of Parrot's history? This can't be undone.") \
-                == QMessageBox.StandardButton.Yes:
+        if widgets.confirm(self, "Clear history", "Delete all of Parrot's history? This can't be undone."):
             self.app.history.clear()
             self.app.refresh_ui()
 
@@ -102,6 +113,8 @@ class PrivacyPage(Page):
         if not self.isVisible() and hasattr(self, "_seen"):
             return
         self._seen = True
+        if not self._ticking:                    # the timer only watches permissions; switches follow real changes
+            self.sync_toggles()
         perms = self.plat.permissions()
         for name, (pill, btn) in self.perm_rows.items():
             st = perms.get(name, "unknown")

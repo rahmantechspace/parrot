@@ -25,7 +25,7 @@ from parrot import config
 from parrot.backend import platform as _platform
 from parrot.backend.ai.models import catalog
 from parrot.backend.core import lang
-from parrot.backend.platform.hotkeys import HotkeyError, check_user_shortcut, format_combo
+from parrot.backend.platform.hotkeys import format_combo
 from parrot.frontend.pages.general import LanguageChips
 from parrot.frontend.provider_panel import KeyPasteBox, ProviderCard
 from parrot.frontend.theme import p, qcolor
@@ -66,6 +66,7 @@ def _art(name: str, size: int, dpr: float) -> QPixmap:
 
 
 class Onboarding(QWidget):
+    HEIGHT = 640
     def __init__(self, app, on_done=None):
         super().__init__()
         self.app = app
@@ -74,7 +75,10 @@ class Onboarding(QWidget):
         self.setObjectName("Root")
         self.setWindowTitle("Welcome to Parrot")
         self.setWindowIcon(QIcon(str(config.resource_path("app_icon.png"))))
-        self.setFixedSize(680, 640)
+        # its own size, or as much of it as the screen has (a small laptop at 150% has under 640 points of
+        # height, and a window that cannot be resized would put Continue off the screen)
+        room = self.screen().availableGeometry().height() - 60 if self.screen() else self.HEIGHT
+        self.setFixedSize(680, max(520, min(self.HEIGHT, room)))
         self.dpr = self.devicePixelRatioF() or 2
         root = QVBoxLayout(self)
         root.setContentsMargins(40, 34, 40, 28)
@@ -101,7 +105,8 @@ class Onboarding(QWidget):
             lay.setContentsMargins(0, 0, 0, 0)
             lay.setSpacing(12)
             self.builders[key](lay)
-            lay.addStretch(1)
+            if key != "connect":                # the provider list takes all the room that step has
+                lay.addStretch(1)
             self.stack.addWidget(page)
         self.idx = 0
         self._go(0)
@@ -127,7 +132,7 @@ class Onboarding(QWidget):
                    "minute.", "poses/happy.png", 120)
         for icon_name, text in (("mic", "Speak naturally. I remove the ums and fix the punctuation"),
                                 ("palette", "I write like you would in each app: email, chat, code…"),
-                                ("lock", "Your keys and your data stay on this computer")):
+                                ("lock", "Your keys stay on this computer. Your words go only to the AI you choose")):
             row = QHBoxLayout()
             row.setSpacing(12)
             from parrot.frontend import icons
@@ -147,10 +152,12 @@ class Onboarding(QWidget):
                             "caption", wrap=True))
 
     def _connect(self, lay):
-        self._hero(lay, "Connect your AI", "Paste an API key from any provider. I'll recognise it and check it. "
+        self._hero(lay, "Connect your AI", "Paste an API key from any provider. I'll recognize it and check it. "
                    "Don't have one? Pick a provider below and click “Get a key”.", "poses/side.png", 64)
-        self.status_connect = StatusLine()
         lay.addWidget(KeyPasteBox(self._detected))
+        self.connect_note = label("", "callout", wrap=True)
+        self.connect_note.hide()
+        lay.addWidget(self.connect_note)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
@@ -199,32 +206,25 @@ class Onboarding(QWidget):
         lay.addLayout(row)
         self.sc_status = StatusLine()
         lay.addWidget(self.sc_status)
-        tip = label(f"Commands and questions: {format_combo(self.settings.get('command_hotkey') or '')}  ·  "
+        tip = label(f"Ask or command: {format_combo(self.settings.get('command_hotkey') or '')}  ·  "
                     "or double-click the parrot to talk hands-free.", "callout", wrap=True)
         lay.addWidget(tip)
 
     def _set_shortcut(self, combo):
+        from parrot.frontend.pages.shortcuts import set_shortcut
         old = self.settings.get("hotkey")
-        try:
-            check_user_shortcut(combo)
-        except HotkeyError as e:
+        error = set_shortcut(self.app, "hotkey", "dictate", combo)     # the same checks as the Shortcuts page
+        if error:
             self.sc_field.set_combo(old)
-            self.sc_status.error(str(e))
-            return
-        self.settings.set("hotkey", combo)
-        err = self.app.apply_settings().get("dictate")
-        if err:
-            self.settings.set("hotkey", old)
-            self.app.apply_settings()
-            self.sc_field.set_combo(old)
-            self.sc_status.error(err)
+            self.sc_status.error(error)
             return
         self.caps.set_combo(combo, "lg")
         self.sc_status.ok(f"{format_combo(combo)} is ready.")
 
     def _permissions(self, lay):
-        self._hero(lay, "Two quick permissions", "So I can hear you and type into your apps. Your system asks you "
-                   "once; nothing else is needed.", "poses/preen.png", 64)
+        self._hero(lay, "Two quick permissions", "So I can hear you and type into your apps. "
+                   + ("macOS asks once for each." if sys.platform == "darwin"
+                      else "Windows asks for the microphone the first time you dictate."), "poses/preen.png", 64)
         self.perm_widgets = {}
         from parrot.backend.platform.base import PERMISSIONS
         from parrot.frontend.pages.privacy import PERM_TITLES
@@ -268,14 +268,23 @@ class Onboarding(QWidget):
     def _refresh_step(self):
         key = STEPS[self.idx]
         if key == "connect":
-            ok = self.app.controller.router.can("stt")
+            router = self.app.controller.router
+            ok = router.can("stt")
+            connected = [catalog.SPECS[pid].name for pid in router.configured() if pid in catalog.SPECS]
             self.next_btn.setEnabled(ok)
             self.next_btn.setText("Continue" if ok else "Connect a provider to continue")
+            # connected, but nothing that hears: say what is missing, never leave a disabled button unexplained
+            lacking = bool(connected) and not ok
+            if lacking:
+                self.connect_note.setText(
+                    f"{' and '.join(connected)} can write, but cannot turn speech into text. Add one that can "
+                    "(Google Gemini, OpenAI, Grok or Groq), or set it up later in Settings.")
+            self.connect_note.setVisible(lacking)
         elif key == "permissions":
             perms = _platform.get().permissions()
             for name, (pill, btn) in self.perm_widgets.items():
                 st = perms.get(name, "unknown")
-                pill.setText({"granted": "Allowed", "denied": "Not yet", "not_needed": "Not needed"}.get(st, "On first use"))
+                pill.setText({"granted": "Allowed", "denied": "Not allowed", "not_needed": "Not needed"}.get(st, "Ask when needed"))
                 pill.set_tone("accent" if st in ("granted", "not_needed") else "warn" if st == "denied" else "neutral")
                 btn.setVisible(st == "denied")
         else:
@@ -299,7 +308,8 @@ class Onboarding(QWidget):
         self.dots.set(self.idx)
         key = STEPS[self.idx]
         self.back_btn.setVisible(self.idx > 0)
-        self.skip_btn.setVisible(key in ("languages", "shortcut", "permissions"))
+        self.skip_btn.setVisible(key in ("connect", "languages", "shortcut", "permissions"))
+        self.skip_btn.setText("Set up later" if key == "connect" else "Skip")
         if key == "try":
             self.try_caps.set_combo(self.settings.get("hotkey") or "", "lg")
             QTimer.singleShot(100, self.try_box.setFocus)
@@ -318,10 +328,16 @@ class Onboarding(QWidget):
         self.settings.update({"onboarded": True, "first_run_done": True})
         self.app.apply_settings()
         self.close()
+
+    def closeEvent(self, event):
+        """Finished, or closed with the window's own button: either way stop polling and tell the app."""
+        self._poll.stop()
+        super().closeEvent(event)
         if self.on_done:
             self.on_done()
 
     def present(self):
+        self._poll.start()
         self.show()
         self.raise_()
         self.activateWindow()

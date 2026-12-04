@@ -1,7 +1,8 @@
 """macOS notch mode: the camera notch is the parrot's home.
 
-Nothing here reacts to the mouse, so nothing ever gets in the way of the apps under the notch. Only the bird
-(and, when it comes home, its nest) is ever drawn; clicks pass through everywhere else.
+Only the bird (and, when it comes home, its nest) is ever drawn; clicks pass through everywhere else. The one
+thing that reacts to the mouse is the notch itself, where no app has anything: rest the pointer on it and the
+parrot steps out, so it can be clicked without a shortcut. Pointing just below or beside the notch does nothing.
 
 - peeking: every minute or two the parrot leans its head and neck out from the side of the notch, preens
   its feathers with its beak, maybe blinks, and leans back in
@@ -9,6 +10,8 @@ Nothing here reacts to the mouse, so nothing ever gets in the way of the apps un
   parrot lands on it (shrinking as it arrives, see life.py) and the nest, with the bird in it, slides into
   the notch
 - leaving: the notch empties at once and the flying parrot takes off from beside it
+- pointing at the notch: the parrot steps out beside it and stays while the pointer is on the notch or on the
+  bird; a click opens its menu, a double-click starts dictation ("notch_hover" in Settings)
 - without the flying parrot: while Parrot works the bird stands out beside the notch
 """
 
@@ -18,7 +21,7 @@ import random
 import time
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QImage, QPainter, QPainterPath
+from PySide6.QtGui import QCursor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QApplication
 
 from parrot.backend import platform as _platform
@@ -29,6 +32,8 @@ SIDE = 120            # room beside the notch: the half-out nest, the bird, spar
 BELOW = 70
 PEEK = 0.5            # how far it leans out when peeking: head, neck and chest
 PEEK_HOLD = (2.8, 3.8)
+HOVER_DWELL = 0.3     # the pointer rests this long on the notch before the parrot steps out (not when passing)
+HOVER_LINGER = 1.2    # and the parrot stays this long after the pointer has left
 # visible bird inside its square frame: x from, x to, crown y, feet y (classic art and cartoon rig)
 GEOMETRY = {"classic": (0.08, 0.68, 0.15, 0.905), "modern": (0.29, 0.73, 0.19, 0.95)}
 # the small nest beside the notch, drawn from the large nest art scaled down (finer twigs)
@@ -59,7 +64,9 @@ class NotchIsland(FloatingWindow):
         self.state = "idle"            # idle | listening | command | handsfree | thinking | done | error | info
         self.since = time.time()
         self._hide_at: float | None = None
-        self.phase = "home"            # home | peek | landing | settling
+        self.phase = "home"            # home | peek | hover | landing | settling
+        self._hover_for = 0.0          # how long the pointer has rested on the notch
+        self._away_for = 0.0           # hover: how long the pointer has been gone
         self.out = 0.0                 # how far the bird leans / stands out beside the notch (0..1)
         self.out_v = 0.0
         self.side = 1                  # +1 right edge of the notch, -1 left edge
@@ -247,9 +254,43 @@ class NotchIsland(FloatingWindow):
         else:
             self._click_timer.start()
 
+    def _pointer(self) -> QPointF:
+        """The mouse pointer, window-local."""
+        pos = QCursor.pos()
+        return QPointF(pos.x() - self._origin.x(), pos.y() - self._origin.y())
+
+    def _hover(self, dt: float) -> None:
+        """Step out while the pointer rests on the notch, go back in a moment after it has left."""
+        idle = self.occupied and self.state == "idle" and self.phase in ("home", "peek", "hover")
+        if not idle or not self.app.settings.get("notch_hover", True):
+            self._hover_for = 0.0
+            if self.phase == "hover":
+                self.phase = "home"                          # working: the "home" phase keeps it out by itself
+            return
+        at = self._pointer()
+        over = self._local_notch().contains(at)
+        if self.phase == "hover" and not over:               # on the bird, or using the menu it opened
+            menu = getattr(self.app, "menu", None)
+            over = (self.out > 0.15 and self._bird_rect().adjusted(-6, -6, 6, 6).contains(at)) or \
+                bool(menu is not None and getattr(menu, "alive", False))
+        if over:
+            self._away_for = 0.0
+            self._hover_for += dt
+            if self.phase != "hover" and self._hover_for >= HOVER_DWELL:
+                if self.out < 0.06:                          # hidden: come out on the side the pointer is nearer
+                    self.side = 1 if at.x() >= self._local_notch().center().x() else -1
+                self.phase = "hover"
+            return
+        self._hover_for = 0.0
+        if self.phase == "hover":
+            self._away_for += dt
+            if self._away_for >= HOVER_LINGER:
+                self.phase = "home"
+                self._next_peek = max(self._next_peek, time.time() + random.uniform(40, 90))
+
     def _hit_zone(self) -> QRectF:
         """Only the visible bird takes clicks; everything else (including the notch area) passes through."""
-        if self.phase in ("home", "peek") and self.out > 0.15:
+        if self.phase in ("home", "peek", "hover") and self.out > 0.15:
             return self._bird_rect().intersected(QRectF(self.rect()))
         return QRectF()
 
@@ -262,7 +303,10 @@ class NotchIsland(FloatingWindow):
             self._hide_at = None
             self.clear_status()
         target = 0.0
-        if self.phase == "landing":
+        self._hover(dt)
+        if self.phase == "hover":
+            target = 1.0
+        elif self.phase == "landing":
             self.nest_t = min(1.0, self.nest_t + dt / 0.45)
         elif self.phase == "settling":
             if now - self._phase_t0 > 0.45:                         # sits a moment, then slides inside
@@ -288,7 +332,7 @@ class NotchIsland(FloatingWindow):
                 self.side = random.choice((-1, 1))
                 self._peek_until = now + random.uniform(*PEEK_HOLD)
                 self._next_peek = now + random.uniform(50, 120)
-        if self._bird is not None and self.out < 0.06 and self.phase in ("home", "peek"):
+        if self._bird is not None and self.out < 0.06 and self.phase in ("home", "peek", "hover"):
             out_dir = "right" if self.side > 0 else "left"
             if self._bird._body_dir != out_dir:
                 self._bird._set_facing(out_dir)                   # turn round while hidden: nobody sees it
@@ -297,7 +341,10 @@ class NotchIsland(FloatingWindow):
         self.out += self.out_v * dt
         self.out = max(-0.03, min(1.05, self.out))
         self.particles.step(dt)
-        through = self._hit_zone().isEmpty()
+        # the window is wider than the bird (room for the nest and sparkles): it takes clicks only while the
+        # pointer is on the bird itself, so the menu bar items beside the notch stay usable while it is out
+        zone = self._hit_zone()
+        through = zone.isEmpty() or not zone.adjusted(-4, -4, 4, 4).contains(self._pointer())
         if through != self._click_through and native_windows():
             self.plat.set_click_through(self, through)
             self._click_through = through

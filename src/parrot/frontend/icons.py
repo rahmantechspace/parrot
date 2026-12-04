@@ -118,9 +118,15 @@ def icon(name: str, color: str = "#000", size: int = 18, stroke: float = 1.75) -
     return ic
 
 
+@lru_cache(maxsize=64)
+def _renderer(name: str, color: str, stroke: float) -> QSvgRenderer:
+    return QSvgRenderer(QByteArray(svg(name, color, stroke)))
+
+
 def paint(painter: QPainter, name: str, rect: QRectF, color: str, stroke: float = 1.75) -> None:
-    """Draw an icon directly (vector, so it's sharp at any transform)."""
-    QSvgRenderer(QByteArray(svg(name, color, stroke))).render(painter, rect)
+    """Draw an icon directly (vector, so it's sharp at any transform). The parrot paints its badge with this on
+    every frame, so the parsed icon is kept."""
+    _renderer(name, color, stroke).render(painter, rect)
 
 
 ICON_SIZE = QSize(18, 18)

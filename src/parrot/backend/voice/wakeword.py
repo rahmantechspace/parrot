@@ -411,7 +411,9 @@ class WakeWordListener:
     # -- audio -----------------------------------------------------------------
     def _default_stream(self, callback):
         import sounddevice as sd
-        return sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="int16", device=self.device,
+
+        from parrot.backend.voice.stt.audio import input_device
+        return sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="int16", device=input_device(self.device),
                               blocksize=STEP, callback=callback)
 
     def _callback(self, indata, frames, time_info, status):

@@ -14,6 +14,9 @@ log = logging.getLogger(__name__)
 SAMPLE_RATE = 16000
 
 
+CLOSE_WAIT_S = 0.7        # how long a session waits for the microphone to stop
+
+
 class Recorder:
     def __init__(self, device=None):
         self.device = device
@@ -48,7 +51,7 @@ class Recorder:
         self.peak_rms = 0.0
         self.last_voice = 0.0
         self._stream = sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="int16",
-                                      device=self.device, callback=self._callback, blocksize=800)
+                                      device=input_device(self.device), callback=self._callback, blocksize=800)
         self._stream.start()
 
     def snapshot(self) -> np.ndarray:
@@ -58,19 +61,36 @@ class Recorder:
         return np.concatenate(chunks).reshape(-1) if chunks else np.zeros(0, dtype=np.int16)
 
     def stop(self) -> np.ndarray:
-        if self._stream is not None:
-            try:
-                self._stream.stop()   # drains the final callback blocks
-                self._stream.close()
-            except Exception:
-                log.debug("closing the microphone stream failed", exc_info=True)
-            self._stream = None
+        stream, self._stream = self._stream, None
+        if stream is not None:
+            self._close(stream)
         self.on_block = None
         self.level = 0.0
         with self._lock:
             if not self._chunks:
                 return np.zeros(0, dtype=np.int16)
             return np.concatenate(self._chunks)
+
+    @staticmethod
+    def _close(stream) -> None:
+        """Stop and close the microphone stream, waiting only a moment for it.
+
+        The system's "stop" waits for the audio device, and now and then the device never answers (seen on
+        macOS on 5 Dec: it waited for ever). That call sat on the one thread that handles the shortcut, so
+        Parrot looked frozen: no text, and every further press was queued behind it. Now it runs beside the
+        session: normally it is done in a few milliseconds and the last audio blocks are in; if it is not,
+        the session goes on with what was recorded and the stream is left to finish by itself."""
+        def run():
+            for step in (stream.stop, stream.close):                 # stop drains the final callback blocks
+                try:
+                    step()
+                except Exception:                                    # a failed stop must not leave it open
+                    log.debug("closing the microphone stream failed", exc_info=True)
+        closer = threading.Thread(target=run, name="mic-close", daemon=True)
+        closer.start()
+        closer.join(CLOSE_WAIT_S)
+        if closer.is_alive():
+            log.warning("the microphone did not stop within %.1fs; going on with what was recorded", CLOSE_WAIT_S)
 
     @property
     def active(self) -> bool:
@@ -175,6 +195,18 @@ def play_cue(name: str, style: str = "tones"):
         sd.play(data, 44100, blocking=False)
     except Exception:
         log.debug("could not play the cue sound", exc_info=True)
+
+
+def input_device(saved) -> int | None:
+    """The device number to open for the saved microphone choice: its name looked up among the microphones
+    there are now. None (the system's default) when nothing was chosen or the chosen one is not plugged in.
+    A number (how earlier versions saved the choice) is used only while it still names a microphone."""
+    if saved is None:
+        return None
+    found = list_input_devices()
+    if isinstance(saved, int):
+        return saved if any(idx == saved for idx, _name in found) else None
+    return next((idx for idx, name in found if name == saved), None)
 
 
 def list_input_devices():

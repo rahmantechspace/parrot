@@ -1,7 +1,6 @@
 """The living bird: a pose-based, behaviour-driven parrot.
 
-Unlike :mod:`parrot.mascot` (one picture, procedurally wobbled), this module
-switches between several illustrated poses of the same parrot (profile, head
+This module switches between several illustrated poses of the same parrot (profile, head
 tilt, preening, looking back, happy, two flight frames) and layers small,
 bird-like motions on top:
 
@@ -17,7 +16,7 @@ bird-like motions on top:
 Everything is pre-scaled to ``size_px`` so :meth:`Bird.frame` only blends two
 small images and applies one affine transform (well under 1 ms at 100 px).
 
-Typical use (Tk thread, ~30 fps)::
+Typical use (the GUI thread, ~30 fps)::
 
     bird = Bird(size_px)
     bird.set_state("listening"); bird.face("right")

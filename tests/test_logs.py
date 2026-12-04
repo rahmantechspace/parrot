@@ -154,3 +154,12 @@ def test_a_dictation_ends_with_one_line_saying_ok_or_what_failed(ctrl, caplog, m
     ended = [r for r in caplog.records if "session ended" in r.getMessage()]
     assert len(ended) == 1 and ended[0].levelname == "WARNING"
     assert "FAILED" in ended[0].getMessage() and "openai:gpt-x" in ended[0].getMessage()
+
+
+def test_only_debug_1_puts_words_in_the_log(monkeypatch):
+    from parrot import logs
+    for value in ("0", "false", "no", "", "true"):
+        monkeypatch.setenv("PARROT_DEBUG", value)
+        assert logs.said("my secret words") == "<3 words>", value
+    monkeypatch.setenv("PARROT_DEBUG", "1")
+    assert "secret" in logs.said("my secret words")

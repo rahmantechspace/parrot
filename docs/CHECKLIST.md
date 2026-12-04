@@ -3,7 +3,7 @@
 What has to be true before Parrot is public and people depend on it. Tick a box only after seeing it work;
 "the tests pass" is not the same as "seen working". Each open item says how to check it.
 
-_Last reviewed: 26 Nov 2026 (audit of the whole tree: AI pipeline, voice in and out, logs, structure, release setup)._
+_Last reviewed: 4 Dec 2026 (pre-launch audit of the whole tree and its fixes, section 9)._
 
 ## Progress
 
@@ -98,7 +98,8 @@ Still open from this check:
 
 ## 1. Before every commit
 
-- [ ] `.venv/bin/python -m pytest` passes (932 tests, about 25 s, no network, nothing typed or spoken for real)
+- [ ] `.venv/bin/python -m pytest` (or plain `pytest`) passes (1,072 tests, about 40 s, no network, nothing typed or
+      spoken for real)
 - [ ] `.venv/bin/ruff check` reports nothing (whole tree: `src`, `tests`, `scripts`)
 - [ ] `.venv/bin/mypy` reports nothing
 - [ ] A behaviour change was also seen live in `dev/Parrot Dev.app` (see `STATUS.md`, "Live testing")
@@ -267,3 +268,47 @@ added to `catalog.RETIRED`, not from the day it stops (decided 2 Dec).
       protection, CodeQL, private vulnerability reporting and the `protect-main` rule
 - [ ] Update check seen working against a real published release
 - [ ] @mentions in Outlook and Teams on macOS, and always-on "Hey Parrot", seen live
+
+## 9. Pre-launch audit, 4 Dec 2026
+
+Every source file was read by an independent reviewer (AI layer, core logic, platform / voice / storage, UI);
+the release setup was checked by hand. What was found and fixed is in `CHANGELOG.md`. What is left:
+
+- [ ] **Decide the bundle ID before the first public release.** It is `com.parrot.voice`, a domain that is not
+      ours. Changing it later resets every user's macOS permissions. `io.github.rahmantechspace.parrot` is safe.
+- [ ] **Intel Macs.** The build is Apple silicon only (the README says so now). A second build on an Intel
+      runner would cover them.
+- [ ] **Primary buttons in light mode:** white on the parrot green is 3.2:1, under the 4.5:1 usually asked for
+      text. Darkening the green changes the brand colour, so it was left for a decision. Captions and status
+      pills were fixed (all 4.6:1 or better).
+- [x] **Live walk-through on macOS, 4 Dec**, in `dev/Parrot Dev.app` with real OpenAI requests. All passed.
+      In TextEdit: dictation with clean-up, "change it" / "make it shorter" in place, new line, scratch that,
+      writing by command, "replace X with Y" on the last text, an instruction on a selection, a quick action,
+      a question answered on the card, paste last. With the real shortcut and microphone (speech played through
+      the speakers): a two-sentence dictation, then a spoken "make it shorter" that rewrote it in place.
+      Read-aloud with the OpenAI voice. Always-on "Hey Parrot": woke, took the question, answered and read the
+      answer aloud. In Chrome (a web compose box): dictation, "change it", "make it shorter", all in place.
+- [ ] **Not in that walk-through:** screen questions (Parrot Dev's Screen Recording permission was not active),
+      Mail, Outlook, Word, Slack and Teams (@mentions), Excel, the launchers, the built `dist/Parrot.app` (only
+      the dev app was driven), and the other languages. "Change it" is unverified in those apps.
+- [ ] **Windows fixes seen on a real PC:** the clipboard keeping pictures and files
+      (`windows/input.py: save_clipboard`), no Ctrl+C in terminals, pasted text kept out of Win+V history, the
+      built-in voice reading text that starts with "<". One test runs on Windows CI; none has run on a PC.
+- [ ] In VS Code and Visual Studio on Windows, Ctrl+C with nothing selected copies the whole line, which Parrot
+      then takes for the selection. Needs UI Automation's text selection instead of Ctrl+C; do it with the
+      first real Windows run.
+- [ ] After a spreadsheet write through Excel itself (AppleScript / COM) Parrot says "Ctrl+Z undoes it". Check
+      in real Excel that it does; such writes can clear Excel's undo history.
+- [ ] A model that answered once after a failover is preferred over the built-in default from then on
+      (`router._default_model`, when the account's model list is not known). Decide whether the built-in
+      default should win while it is not marked retired.
+- [ ] Session state (`target`, `field_at_start`) is still read from the controller while an earlier recording
+      is being processed; a new recording started in another app in that moment gets the wrong language hint.
+      It should travel with the recording.
+- [ ] Tidy-up not done: `CaretInfo` and `GUITHREADINFO` are each defined twice in `platform/windows/`;
+      `chunk_text` / `split_chunks` are near copies; `speech_text.py` and `audio_codec.py` hold each other's
+      subjects; `_process_inner` and `_run_command` are long.
+- [ ] Still open from section 8: signing and notarisation, the first run on a Windows PC, CI on push, a first
+      published release (the update check has nothing to find until then), merging `restructure` into `main`,
+      five Dependabot pull requests from October.
+

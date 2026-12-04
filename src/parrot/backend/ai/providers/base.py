@@ -116,26 +116,45 @@ class Provider:
 
 
 # --------------------------------------------------------------------------- speech-to-text hygiene
-_CONTEXT_HEADER = re.compile(r"(?im)^\s*(context|prompt|instructions?)\s*:\s*#*\s*$|#{2,}")
+# A header the model puts before instructions it reads back: "context: ###", or a line of "###" alone
+_CONTEXT_HEADER = re.compile(r"(?im)\b(?:context|prompt|instructions?)\s*:\s*#{2,}|^\s*#{3,}\s*$")
+_ECHO_RUN = 5            # words in a row shared with the instructions before a sentence counts as read back
+_ECHO_SHARE = 0.6        # ... and that run must be most of the sentence
 
 
 def _words(s: str) -> list[str]:
     return re.sub(r"[^\w\s]+", " ", s.lower()).split()
 
 
+def _longest_shared_run(a: list[str], b: list[str]) -> int:
+    """The longest run of consecutive words that appears in both lists."""
+    best, prev = 0, [0] * (len(b) + 1)
+    for x in a:
+        cur = [0] * (len(b) + 1)
+        for j, y in enumerate(b, 1):
+            if x == y:
+                cur[j] = prev[j - 1] + 1
+                best = max(best, cur[j])
+        prev = cur
+    return best
+
+
 def strip_prompt_echo(text: str, prompt: str | None) -> str:
     """Speech models sometimes read their own instructions back when they hear only noise or silence
-    ("context: ### The speaker speaks English, Telugu and Hindi..."). Remove those parts, keep the speech."""
+    ("context: ### The speaker speaks English, Telugu and Hindi..."). Remove those parts, keep the speech.
+
+    A sentence is the instructions read back only when it repeats a run of their words in order. Sharing
+    their vocabulary is not enough: instructions are made of everyday words, and so is what people say."""
     if not text:
         return text
     t = _CONTEXT_HEADER.sub(" ", text)
-    t = re.sub(r"(?i)\bcontext\s*:\s*", " ", t) if "###" in text else t
     if prompt:
-        vocab = set(_words(prompt))
+        said_to_model = _words(prompt)
         kept = []
         for sent in re.split(r"(?<=[.!?])\s+|\n+", t):
             w = _words(sent)
-            if len(w) >= 3 and sum(x in vocab for x in w) / len(w) >= 0.8:
+            run = _longest_shared_run(w, said_to_model) if len(w) >= _ECHO_RUN else 0
+            if run >= _ECHO_RUN and run / len(w) >= _ECHO_SHARE:
                 continue                                  # this sentence is the instructions read back
             kept.append(sent.strip())
         t = " ".join(k for k in kept if k)

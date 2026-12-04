@@ -185,7 +185,7 @@ class AppContext:
         return key_for_process(e) == self.key and self.known
 
     def describe(self) -> str:
-        """"proc | title" string, the shape older heuristics expect."""
+        """"app | window title": what the command classifier is told about where the user is."""
         return f"{self.key} | {self.title}"
 
 

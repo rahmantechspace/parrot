@@ -58,6 +58,7 @@ packages = ["src/parrot"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]                  # the tests import their shared helpers as `tests.conftest`
 addopts = "-q"
 markers = [
     "windows: needs Windows",

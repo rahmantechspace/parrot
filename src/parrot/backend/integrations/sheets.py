@@ -169,8 +169,11 @@ def parse_anchor(anchor: str | None) -> tuple[int, int] | None:
     return int(m.group(2)) - 1, col_to_idx(m.group(1))
 
 
+# "is in Q4" alone says nothing about cells ("a total for revenue that is in Q4", "which is in H1"): "is" counts
+# only right after the thing whose place is being told.
 _ANCHOR_IN_TEXT = re.compile(
-    r"\b(?:start|starts|starting|begin|begins|beginning|located|anchored|is)\s+(?:at|in|from)\s+"
+    r"\b(?:start|starts|starting|begin|begins|beginning|located|anchored|"
+    r"(?:table|data|block|selection|range|header|headers)\s+is)\s+(?:at|in|from)\s+"
     r"(?:cell\s+)?([A-Za-z]{1,3}\d+)\b", re.I)
 
 
@@ -576,7 +579,7 @@ def plan_sheet_action(instruction: str, selection_tsv: str, ai, model: str,
         rows, err = validate_rows(data.get("rows"), min_rows=len(sel), min_cols=width)
         if err:
             return SheetPlan(error=err)
-        if any(c.startswith("=") and _UNSAFE_FORMULA.search(c) for r in rows for c in r):
+        if any(_reaches_outside(c) for r in rows for c in r):
             return SheetPlan(error="That formula isn't allowed")
         try:
             rows = resolve_formulas(rows, pos)
@@ -600,8 +603,15 @@ LARGE_BLOCK_CELLS = 150          # above this many cells, plan changes only
 SAMPLE_HEAD, SAMPLE_TAIL = 12, 3  # rows shown to the model from a big block (plus the row count)
 
 # Formulas that could reach outside the workbook are never written.
-_UNSAFE_FORMULA = re.compile(r"\b(?:WEBSERVICE|FILTERXML|HYPERLINK|CALL|REGISTER(?:\.ID)?|EXEC|RTD|DDE|IMPORT\w*|"
-                             r"INDIRECT)\s*\(|\|", re.I)
+_UNSAFE_FORMULA = re.compile(r"\b(?:WEBSERVICE|FILTERXML|HYPERLINK|IMAGE|CALL|REGISTER(?:\.ID)?|EXEC|RTD|DDE|IMPORT\w*|"
+                             r"INDIRECT)\s*\(|\||https?://|\\\\|\[[^\]]*\.xl\w*\]", re.I)
+
+
+def _reaches_outside(cell: str) -> bool:
+    """A cell the spreadsheet would run as a formula, with something in it that leaves the workbook: a web
+    request, another file, a program. Spreadsheets also run cells that start with + - or @, not only =."""
+    c = (cell or "").lstrip()
+    return c[:1] in ("=", "+", "-", "@") and bool(_UNSAFE_FORMULA.search(c))
 
 
 @dataclass
@@ -690,7 +700,7 @@ def changes_to_patches(changes, anchor: tuple[int, int], max_cells: int = 20000,
         # block coordinates -> sheet coordinates (formulas move with the block, absolute refs too)
         sheet_rows = [[shift_formula(v, anchor[0], anchor[1]) if v.startswith("=") else v for v in row]
                       for row in cells]
-        if any(v.startswith("=") and _UNSAFE_FORMULA.search(v) for row in sheet_rows for v in row):
+        if any(_reaches_outside(v) for row in sheet_rows for v in row):
             return None, "That formula isn't allowed"
         if top + anchor[0] + len(sheet_rows) > 100000 or left + anchor[1] + len(sheet_rows[0]) > MAX_COLS * 4:
             return None, "That's outside the sheet"

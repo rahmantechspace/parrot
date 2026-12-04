@@ -86,4 +86,4 @@ class AboutPage(Page):
         if url and self.ctrl.platform.open_url(url):
             self.status.ok("Your browser opened a report form. Check it over, add what happened, then send it.")
         else:
-            self.status.error("Couldn't open the browser. The logs folder is next to the Open logs button.")
+            self.status.error("Couldn't open the browser. Use Open logs to find the log file.")

@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 
 SAMPLE_RATE = 24000
 _SAFT24K16BIT_MONO = 26
+_SVSF_IS_NOT_XML = 16           # SpeechVoiceSpeakFlags: do not look for markup in the text
 
 _HIVES = {winreg.HKEY_LOCAL_MACHINE: "HKEY_LOCAL_MACHINE", winreg.HKEY_CURRENT_USER: "HKEY_CURRENT_USER"}
 _CATEGORIES = ((r"SOFTWARE\Microsoft\Speech_OneCore\Voices\Tokens", True),
@@ -131,5 +132,5 @@ def synthesize(text: str, voice_id: str | None = None, rate: float = 1.0) -> tup
     v.AudioOutputStream = stream
     v.Rate = max(-10, min(10, int(round((rate - 1.0) * 10))))
     v.Volume = 100
-    v.Speak(text, 0)
+    v.Speak(text, _SVSF_IS_NOT_XML)             # plain text: an answer starting with "<br>" is read, not parsed
     return np.frombuffer(bytes(stream.GetData()), dtype=np.int16), SAMPLE_RATE

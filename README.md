@@ -27,15 +27,16 @@ Azure OpenAI, any OpenAI-compatible server, or fully **offline** (Whisper + Olla
   tomorrow at 3", Excel/Numbers formulas by voice, real @mentions in Teams and Outlook.
 - **Learns** — personal dictionary, voice snippets, and it learns from the corrections you make.
 - **A living parrot** on your desktop — or, on MacBooks, peeking out of the camera notch.
-- **Private by design** — API keys in the OS keychain; the wake word runs on your computer; the screen is
-  only read when you ask and allow it.
+- **Private by design** — API keys stay on your computer (the OS keychain in signed releases, otherwise a
+  file only your account can read); the wake word runs on your computer; the screen is only read when you
+  ask and allow it.
 
 ## Install (users)
 
 Download the latest release:
-- **macOS**: `Parrot.dmg` → drag Parrot to Applications. On first run Parrot asks for Microphone and
-  Accessibility (to type for you).
-- **Windows**: `Parrot-Setup.exe` (Windows 10 version 1809 or later, or Windows 11; 64-bit).
+- **macOS**: `Parrot-<version>.dmg` → drag Parrot to Applications. Needs macOS 13 or later on a Mac with
+  Apple silicon (M1 or newer). On first run Parrot asks for Microphone and Accessibility (to type for you).
+- **Windows**: `Parrot-Setup-<version>.exe` (Windows 10 version 1809 or later, or Windows 11; 64-bit).
 
 The first-run guide helps you pick an AI provider and paste a key (or choose offline).
 
@@ -45,7 +46,7 @@ The first-run guide helps you pick an AI provider and paste a key (or choose off
 python3 -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 python -m parrot                                         # run from source
-pytest                                                   # tests
+pytest                                                   # tests (offline, no keys needed)
 ruff check                                               # lint
 mypy                                                     # types
 python scripts/build.py                                  # build the app for this OS (see packaging/)
@@ -58,7 +59,7 @@ Optional offline speech-to-text: `pip install -e ".[local]"`.
 ```
 src/parrot/
   app.py                 the Qt application: starts everything, tray / menu bar, single instance
-  config.py  secrets.py  settings and their defaults; API keys in the OS keychain
+  config.py  secrets.py  settings and their defaults; where API keys are kept
   logs.py                the log file: one format, a logger per module, your words kept out
 
   frontend/              everything you see: design system, bubble, answer card, quick menu, main window

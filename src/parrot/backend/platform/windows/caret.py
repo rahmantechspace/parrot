@@ -2,7 +2,7 @@
 
 Used to fly the desktop parrot next to the text cursor while dictating.
 ``caret_position()`` is best-effort: it never raises and never blocks the
-calling (Tk) thread for longer than about ``timeout`` seconds. This module is
+calling thread for longer than about ``timeout`` seconds. This module is
 read-only with respect to other apps: it never sends keyboard/mouse input and
 never installs hooks.
 
@@ -27,7 +27,7 @@ timeouts set). The caller waits for the worker up to ``timeout`` and then
 falls back. A worker stuck inside a hung app is abandoned and replaced (a
 bounded number of times) so a single frozen app cannot disable the feature.
 
-Coordinates are screen pixels as seen by this (system-DPI-aware) process.
+Coordinates are screen pixels as seen by this process (Qt makes it per-monitor DPI aware).
 
 PyInstaller
 -----------
@@ -49,7 +49,7 @@ UIAutomationCore.dll's type library at runtime. For a frozen build:
   hook for ``comtypes.client`` only adds the core comtypes modules.
 
 * If the wrappers are missing, the module first tries to generate them at
-  runtime (comtypes writes to ``%TEMP%\\comtypes_cache\\<exe>-311`` when frozen;
+  runtime (comtypes writes to ``%TEMP%\\comtypes_cache\\<exe>-<python version>`` when frozen;
   that needs ``comtypes.tools`` in the bundle - ``--collect-submodules
   comtypes`` covers it). If that also fails, the UIA strategies are skipped
   and win32 / msaa-caret / mouse keep working. MSAA is called through raw

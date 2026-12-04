@@ -12,6 +12,7 @@ other way round.
 from __future__ import annotations
 
 import logging
+import sqlite3
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -39,8 +40,8 @@ INDIC_SCRIPTS = {"hi": "Devanagari", "te": "Telugu", "ta": "Tamil"}
 
 
 class AssistantAI:
-    """Adapter so the ported AssistantSession/classify_command (which call ai.chat(model, system, user, ...))
-    run through the router's command chain."""
+    """What `AssistantSession` and `classify_command` ask (`ai.chat(model, system, user, ...)`), answered by the
+    router's command chain. They name a model; the router chooses it, so that name is not used."""
 
     def __init__(self, router: AIRouter):
         self.router = router
@@ -100,7 +101,13 @@ class Shared:
         self.hands_free = False
         self.processing_sid: int | None = None
         self.processing_app = ""
-        self.follow_up_next = False
+        # The recording the answer card's microphone started: its words are a follow-up question. Tied to that
+        # one recording, so a follow-up that was cancelled or heard nothing cannot claim a later command.
+        self.follow_up_sid: int | None = None
+        # What Parrot typed last and where: (text, app key, window, when). "Change it" works on this.
+        self.last_insert: tuple | None = None
+        self._writes = 0
+        self._script_again_failed = 0      # dictation: re-recognitions in a row that still came back in the script                             # counts every change Parrot makes in an app
         self.caret_at_start: Any = None              # where the text cursor was when the recording began
         self.field_at_start: str | None = None       # "single" one-line box | "multi" | None
         self._spec: dict | None = None               # AI clean-up started early, during the user's pause
@@ -117,7 +124,6 @@ class Shared:
         self._last_segments: list = []
         self._press: tuple | None = None
         self._ignore_up: set = set()
-        self._live_clip_saved: str | None = None     # the clipboard before live typing replaced it
         self._shutting_down = False
 
     def _budget_alert(self, level: str, message: str) -> None:
@@ -146,7 +152,10 @@ class Shared:
                 "total_ms": total_ms, "via": via}
         if before:
             item["before"] = before[:4000]
-        self.history.add(item)
+        try:
+            self.history.add(item)
+        except sqlite3.Error:                    # a full disk or a locked file: the text is typed all the same
+            log.exception("history: this entry could not be saved")
         with self.settings.lock:
             stats = self.settings.data.setdefault("stats", {})
             if mode == "dictate":
@@ -206,11 +215,39 @@ class Shared:
         if roman:
             names = " and ".join(lang.LANGS[c][0] for c in roman)
             scripts = " or ".join(INDIC_SCRIPTS[c] for c in roman)
-            hint += f". Write {names} speech in English (Latin) letters, the way people type it in chat, never in {scripts} script"
+            hint += (f". Write {names} speech, and any other Indian language (Kannada, Gujarati, Marathi, Malayalam, "
+                     f"Punjabi, Bengali), in English (Latin) letters, the way people type it in chat, never in "
+                     f"{scripts} or any other Indian script")
         return hint
 
     def _restore(self) -> bool:
         return bool(self.settings.get("restore_clipboard", True))
+
+    def _writing_rules(self, target: AppContext, language: str | None, *, output_language: str | None = None,
+                       chat_rule: bool = False, extra: str = "", always_signoff: bool | None = None,
+                       text: str = "") -> str:
+        """Everything the model is told about writing in this app, for dictation and for commands alike: the
+        user's rules for the app and the script, the work-app tone, and the email layout. One place, so the
+        two cannot drift apart.
+
+        `chat_rule`: also give the tone rule in work chat (Teams, Slack). Dictation leaves it out, so a clean
+        short phrase can still be typed without the AI; `_work_safe` checks every result either way.
+        `extra` goes before the email layout (the @mention rule). `text` is what was said: its script decides
+        whether it is written in English letters, see `AppRules.romanize`."""
+        parts = [self.rules.prompt_addendum(target, language=language, output_language=output_language, text=text)]
+        level = workplace.tier(target)
+        if level == "formal" or (chat_rule and level):
+            parts.append(workplace.prompt_rule(level, target.label))
+        parts.append(extra)
+        if workplace.is_email(target):
+            parts.append(self._signoff_rule(always_signoff))
+        return "\n\n".join(p for p in parts if p)
+
+    def _signoff_rule(self, always: bool | None = None, closing: str = "") -> str:
+        """The email layout and sign-off. `always` None: as the user set it. `closing`: used when none is set."""
+        if always is None:
+            always = bool(self.settings.get("signoff_always"))
+        return workplace.signoff_rule(self.signoff_name(), self.settings.get("signoff_closing") or closing, always)
 
     def signoff_name(self) -> str:
         name = self.settings.get("signoff_name")
@@ -221,12 +258,22 @@ class Shared:
         except Exception:
             return ""
 
+    def _give_clipboard_back(self, live) -> None:
+        """Live typing pastes each phrase and leaves it on the clipboard. When its recording is over, however
+        it ended (finished, cancelled, replaced by the next one), the user gets their own clipboard back."""
+        clip = getattr(live, "clip", None)
+        if clip and "saved" in clip:
+            saved = clip.pop("saved")
+            threading.Timer(1.0, lambda: self.platform.set_clipboard(saved)).start()
+
     def _work_safe(self, text: str | None, target: AppContext) -> str | None:
         """Work apps never get profanity or harsh wording. Returns the text to type, or None to hold it back."""
         level = workplace.tier(target)
         if not level or not text:
             return text
-        bad = workplace.find_profanity(text)
+        mem = self.memory.data
+        own = [*(mem.get("terms") or []), *(r.get("to", "") for r in mem.get("replacements") or [])]
+        bad = workplace.find_profanity(text, own)
         harsh = workplace.find_harsh(text) if level == "formal" else []
         if not bad and not harsh:
             return text
@@ -236,12 +283,27 @@ class Shared:
                                                       max_tokens=2000, timeout=20).strip())
         except AIError as e:
             log.warning("workplace rewrite failed: %s", e)
-        if fixed and not workplace.find_profanity(fixed):
+        if fixed and not workplace.find_profanity(fixed, own):
             return fixed
         self.ui.show("error", "Held back: not right for work",
                      f"It had words that don't belong in {target.label}. Say it again in other words?", duration=6)
         self._cue("error")
         return None
+
+    def _remember_insert(self, text: str, target: AppContext) -> None:
+        self._writes += 1
+        self.last_insert = (text, target.key, target.window, time.time()) if text.strip() else None
+
+    def _last_insert_in(self, target: AppContext, max_age_s: float) -> str | None:
+        """The text Parrot typed into this window within the last `max_age_s` seconds, else None."""
+        if self.last_insert is None:
+            return None
+        text, key, window, when = self.last_insert
+        if key != target.key or time.time() - when > max_age_s:
+            return None
+        if window and target.window and window != target.window:
+            return None
+        return text
 
     def _insert_problem(self, result: str) -> bool:
         paste = self.platform.paste_hint

@@ -32,25 +32,26 @@ from parrot.backend.ai.transport.errors import AIError
 
 log = logging.getLogger(__name__)
 
-# Reasoning models reject temperature and take max_completion_tokens.
-_REASONING = re.compile(r"(^|/)(o\d|gpt-5|gpt-6|grok-4(?!-fast-non)|grok-3-mini|deepseek-reasoner|.*-reasoning)", re.I)
+# Reasoning models reject temperature and take max_completion_tokens. A "-non-reasoning" model is the opposite.
+_REASONING = re.compile(r"(^|/)(?!.*non-reasoning)(o\d|gpt-5|gpt-6|grok-4|grok-3-mini|deepseek-reasoner|.*-reasoning)",
+                        re.I)
 _STT_HINT = re.compile(r"whisper|transcri|voxtral|parakeet|canary|distil", re.I)
 _TTS_HINT = re.compile(r"tts|speech|voice", re.I)
-_VISION_HINT = re.compile(r"gpt-4o|gpt-4\.1|gpt-5|vision|vl\b|-vl-|llava|pixtral|llama-4|grok-4|grok-2-vision|"
-                          r"gemini|claude|qwen2\.5-vl|gemma-3|mistral-medium|mistral-small-3", re.I)
+_VISION_HINT = re.compile(r"gpt-4o|gpt-4\.1|gpt-5|gpt-6|vision|vl\b|-vl-|llava|pixtral|llama-4|grok-4|grok-2-vision|"
+                          r"gemini|claude|qwen2\.5-vl|gemma-?3|mistral-medium|mistral-small-3", re.I)
 
 
 def classify_model(model_id: str) -> frozenset:
     m = model_id.lower()
     if re.search(r"(^|/)gpt-realtime-\d", m):
-        return frozenset({TTS})               # OpenAI's voices since Jan 2027: read aloud over the Realtime socket
+        return frozenset({TTS})               # OpenAI's voices: read aloud over the Realtime socket
     if re.search(r"realtime|-live|^gpt-live", m):
         return frozenset()                    # speech-to-speech sessions, not the request/answer endpoints
     if _STT_HINT.search(m):
         return frozenset({STT})
     if _TTS_HINT.search(m) and not re.search(r"gpt-4o(?!-mini-tts)(?!-tts)", m):
         return frozenset({TTS})
-    if re.search(r"embed|moderation|rerank|dall-e|image|davinci|babbage|whisper|realtime|audio|instruct|"
+    if re.search(r"embed|moderation|rerank|dall-e|image|davinci|babbage|whisper|realtime|audio|turbo-instruct|"
                  r"search|sora|video|codex|computer-use|-live|^gpt-live|guard", m):
         return frozenset()                    # not for writing: speech-to-speech, search, video, code agents...
     jobs = {POLISH, COMMAND}

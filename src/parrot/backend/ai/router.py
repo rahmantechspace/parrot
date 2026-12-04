@@ -7,8 +7,9 @@ questions, read-aloud) the router builds an ordered chain:
     2. automatic: every configured provider that can do the job, in the user's provider order, with its
        default model.
 
-A route that fails with a model/account problem is benched for a while and the next one is used; network
-errors are retried once and then reported (so the app can say "you're offline" quickly). Dictation
+A route that fails with a model/account problem is benched for a while and the next one is used; a network
+error is not retried: only providers on this computer are still asked, then it is reported (so the app can
+say "you're offline" quickly). Dictation
 clean-up can be *hedged*: the same request goes to the two best routes and the first good answer wins.
 """
 
@@ -25,6 +26,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 
 from parrot import logs, secrets
+from parrot.backend.ai.models import model_cache
 from parrot.backend.ai.models.catalog import ORDER, SPECS, build
 from parrot.backend.ai.providers.base import (
     COMMAND,
@@ -127,6 +129,11 @@ class _LiveText:
                     self._holder = None                    # the next attempt starts the answer again
             raise
 
+    def writing(self) -> bool:
+        """An attempt is putting its answer on the screen right now."""
+        with self._lock:
+            return self._holder is not None
+
     def close(self) -> None:
         with self._lock:
             self._closed = True
@@ -199,7 +206,6 @@ class AIRouter:
         cfg_models = self.provider_config(pid).get("models") or {}
         if cfg_models.get(job):
             return cfg_models[job]                         # the user's own choice
-        from parrot.backend.ai.models import model_cache
         best = model_cache.best(pid, job)                  # the best recommended model this account has
         if best:
             return best
@@ -235,7 +241,8 @@ class AIRouter:
         routes: list[Route] = []
         for s in (self.settings.get("routes") or {}).get(job) or []:
             r = Route.parse(s)
-            if r and self.is_configured(r.provider) and r not in routes:
+            # a pinned provider that cannot do this job (a hand-edited settings file) is no route at all
+            if r and self.is_configured(r.provider) and job in SPECS[r.provider].jobs and r not in routes:
                 routes.append(r)
         for pid in self.configured():
             if job not in SPECS[pid].jobs:
@@ -245,7 +252,6 @@ class AIRouter:
                 r = Route(pid, model)
                 if r not in routes:
                     routes.append(r)
-                from parrot.backend.ai.models import model_cache
                 for alt in model_cache.alternatives(pid, job, model):     # same provider first, then the next
                     if Route(pid, alt) not in routes:
                         routes.append(Route(pid, alt))
@@ -255,7 +261,7 @@ class AIRouter:
         return bool(self.chain(job))
 
     def describe(self, job: str) -> str:
-        """"OpenAI · gpt-4.1-mini" for the UI ("Not set up" if nothing can do it)."""
+        """"OpenAI · gpt-6-luna" for the UI ("Not set up" if nothing can do it)."""
         c = self.chain(job)
         if not c:
             return "Not set up"
@@ -276,8 +282,7 @@ class AIRouter:
                 self._bench[str(r)] = time.time() + error.retry_s        # just this model, just for now
             else:
                 self._bench[str(r)] = time.time() + BENCH_S
-        if isinstance(error, ModelError) and getattr(error, "status", None) == 404:
-            from parrot.backend.ai.models import model_cache
+        if isinstance(error, ModelError) and error.retired:
             model_cache.mark_dead(r.provider, r.model)                   # retired: never offer or default to it
         log.warning("benched %s: %s", r, error)
 
@@ -306,7 +311,6 @@ class AIRouter:
                 ms = int((time.perf_counter() - t0) * 1000)
                 self._meter(job, r, res, None, ms)
                 try:
-                    from parrot.backend.ai.models import model_cache
                     model_cache.note_success(r.provider, job, r.model, ms)     # known-good, learned for free
                 except Exception:
                     log.debug("could not note the working model", exc_info=True)
@@ -329,9 +333,13 @@ class AIRouter:
         return next((r for r in routes[1:] if not self._benched(r) and (not pinned or r.provider == routes[0].provider)),
                     None)
 
-    def _run_with_stall_guard(self, job: str, routes: list[Route], fn, stall_s: float) -> ChatResult:
+    def _run_with_stall_guard(self, job: str, routes: list[Route], fn, stall_s: float,
+                              writing: Callable[[], bool] | None = None) -> ChatResult:
         """Ask routes[0]; if it has said nothing after stall_s, ask the backup too; first good answer wins.
-        Raises the first route's error when both fail (the caller then walks the rest of the chain)."""
+        Raises the first route's error when both fail (the caller then walks the rest of the chain).
+
+        `writing()`: the first route's answer is arriving on the screen. Then it is not stalled, however long
+        the answer is: no second request is paid for, and what the user is reading is what they get."""
         primary, backup = routes[0], self._stall_backup(routes)
         futures = {_pool.submit(logs.carry(self._attempt), job, primary, fn): primary}
         pending = set(futures)
@@ -356,6 +364,8 @@ class AIRouter:
                         self._bench[str(primary)] = time.time() + STALL_BENCH_S
                     log.info("%s answered first for %s; %s rests %ds", r, job, primary, STALL_BENCH_S)
                 return res
+            if pending and backup and not hedged and primary not in errors and writing is not None and writing():
+                continue
             if pending and backup and not hedged and primary not in errors:
                 hedged = True
                 log.info("%s has not answered %s in %.0fs; also asking %s", primary, job, stall_s, backup)
@@ -378,12 +388,13 @@ class AIRouter:
         except Exception:
             log.debug("fallback notice failed", exc_info=True)
 
-    def run(self, job: str, fn: Callable[[Provider, str], ChatResult]) -> ChatResult:
+    def run(self, job: str, fn: Callable[[Provider, str], ChatResult],
+            writing: Callable[[], bool] | None = None) -> ChatResult:
         routes = self._ordered(job)
         if not routes:
             raise NoProviderError(_setup_message(job))
         last: BaseException | None = None
-        network_failures = 0
+        offline: NetworkError | None = None              # a provider on the internet could not be reached
         first_error: BaseException | None = None
         tried: set = set()
         stall_s = STALL_S.get(job)
@@ -393,15 +404,20 @@ class AIRouter:
         # means trouble, so the next one gets half the patience.
         while stall_s and len(left) > 1 and self._stall_backup(left) is not None:
             try:
-                res = self._run_with_stall_guard(job, left, fn, stall_s if first_error is None else stall_s / 2)
+                res = self._run_with_stall_guard(job, left, fn, stall_s if first_error is None else stall_s / 2,
+                                                 writing)
                 self._tell_fallback(job, routes[0], first_error)
                 return res
             except _StallFailed as sf:
-                if isinstance(sf.error, NetworkError):
-                    raise sf.error from None
                 last = sf.error
                 first_error = first_error or sf.error
                 tried |= sf.asked
+                if isinstance(sf.error, NetworkError) and any(not SPECS[r.provider].local for r in sf.asked):
+                    # Offline: the rest of the internet is not walked slowly. Providers on this computer can
+                    # still answer, so only they are left for the loop below.
+                    offline = sf.error
+                    tried |= {r for r in routes if not SPECS[r.provider].local}
+                    break
                 left = [r for r in left if r not in tried]
         for i, r in enumerate(routes):                     # what is left of the chain, one route at a time
             if r in tried:
@@ -415,7 +431,6 @@ class AIRouter:
                 return res
             except NetworkError as e:
                 last = e
-                network_failures += 1
                 if SPECS[r.provider].local:
                     continue
                 # Offline: don't walk the whole chain slowly - only local providers can still help.
@@ -435,6 +450,8 @@ class AIRouter:
                     self.bench(r, e)
                     continue
                 raise
+        if offline is not None:
+            raise offline                                  # "you're offline" says more than a local model's error
         assert last is not None
         raise last
 
@@ -442,7 +459,12 @@ class AIRouter:
     def transcribe(self, wav: bytes, language_hint: str | None = None, language_codes: list | None = None,
                    timeout: float = 30) -> str:
         code = language_codes[0] if language_codes and len(language_codes) == 1 else None
-        return self.run(STT, lambda p, m: p.transcribe(wav, m, language_hint, code, timeout)).text
+        t0 = time.perf_counter()
+        heard = self.run(STT, lambda p, m: p.transcribe(wav, m, language_hint, code, timeout))
+        # which recogniser it was: the clean-up and command lines name their model, this names the first step
+        log.info("recognised by %s:%s in %dms", getattr(heard, "provider", "?"), getattr(heard, "model", "?"),
+                 int((time.perf_counter() - t0) * 1000))
+        return heard.text
 
     def chat(self, job: str, system: str, user: str, max_tokens: int = 2000, timeout: float = 45,
              history: list | None = None, image: bytes | None = None,
@@ -457,7 +479,7 @@ class AIRouter:
         live = _LiveText(on_text)
         try:
             return self.run(job, lambda p, m: live.attempt(
-                lambda write: p.chat_stream(m, system, msgs, write, max_tokens, timeout, job))).text
+                lambda write: p.chat_stream(m, system, msgs, write, max_tokens, timeout, job)), live.writing).text
         finally:
             live.close()
 

@@ -161,13 +161,12 @@ def _alpha_inside_notch(n):
 
 
 def test_notch_peeks_on_its_own_and_preens_never_from_the_mouse(qapp, ctrl, monkeypatch):
-    """The mouse near the notch must not trigger anything (it would get in the way of the apps there)."""
-    from PySide6.QtCore import QPoint
+    """The mouse just below the notch must not trigger anything (it would get in the way of the apps there)."""
+    from PySide6.QtCore import QPointF
 
     from parrot.frontend.parrot import notch as N
     n = N.NotchIsland(_App(ctrl))
-    monkeypatch.setattr(N.QCursor if hasattr(N, "QCursor") else __import__("PySide6.QtGui").QtGui.QCursor, "pos",
-                        staticmethod(lambda: QPoint(int(n.nx + n.nw / 2), int(n.ny + n.nh + 5))), raising=False)
+    monkeypatch.setattr(n, "_pointer", lambda: QPointF(n._local_notch().center().x(), n.nh + 5))
     n._next_peek = time.time() + 1000
     _notch_ticks(n, 0.6)
     assert n.phase == "home" and n.out < 0.05                       # pointer right at the notch: nothing
@@ -686,7 +685,55 @@ def test_parrot_life_settings_exist_for_notch_and_no_notch(qapp, ctrl, monkeypat
     monkeypatch.setattr("parrot.config.IS_MAC", True)
     page = GeneralPage(_App(ctrl))
     text = " | ".join(lbl.text() for lbl in page.findChildren(__import__("PySide6.QtWidgets").QtWidgets.QLabel))
-    assert "Nest in the notch" in text and "Peek out of the notch" in text and "A nest at its perch" not in text
+    assert "Nest in the notch" in text and "Peek out of the notch" in text
+    assert "Come out when I point at the notch" in text
+    assert "A nest at its perch" in text             # a notch Mac too: for when the parrot lives on the desktop
+
+
+def test_pointing_at_the_notch_brings_the_parrot_out_and_it_can_be_clicked(qapp, ctrl):
+    from PySide6.QtCore import QPointF
+
+    from parrot.frontend.parrot.notch import NotchIsland
+    n = NotchIsland(_App(ctrl))
+    n._next_peek = time.time() + 1000
+    notch = n._local_notch()
+    at = [QPointF(notch.right() - 10, notch.center().y())]
+    n._pointer = lambda: at[0]
+    _notch_ticks(n, 0.2)
+    assert n.phase == "home" and n.out < 0.05                       # only passing over it: nothing yet
+    _notch_ticks(n, 0.8)
+    assert n.phase == "hover" and n.side == 1 and n.out > 0.9       # out, on the side the pointer is on
+    assert not n._hit_zone().isEmpty()                              # so it takes clicks
+    inside, painted = _alpha_inside_notch(n)
+    assert inside == 0 and painted > 0
+    at[0] = n._bird_rect().center()                                 # the pointer goes to the bird: it stays
+    _notch_ticks(n, 3.0)
+    assert n.phase == "hover" and n.out > 0.9
+    at[0] = QPointF(notch.center().x(), n.nh + 40)                  # the pointer leaves
+    _notch_ticks(n, 0.6)
+    assert n.phase == "hover"                                       # it lingers a moment
+    _notch_ticks(n, 1.6)
+    assert n.phase == "home" and n.out < 0.05 and n._hit_zone().isEmpty()
+    at[0] = QPointF(notch.left() + 10, notch.center().y())          # from the other end: the other side
+    _notch_ticks(n, 0.8)
+    assert n.phase == "hover" and n.side == -1
+    n.set_status("listening")                                       # dictation starts: no longer a hover
+    _notch_ticks(n, 0.1)
+    assert n.phase == "home" and n.out > 0.5                        # it stays out because it is working
+    n.stop()
+
+
+def test_coming_out_on_hover_can_be_switched_off(qapp, ctrl):
+    from PySide6.QtCore import QPointF
+
+    from parrot.frontend.parrot.notch import NotchIsland
+    ctrl.settings.set("notch_hover", False)
+    n = NotchIsland(_App(ctrl))
+    n._next_peek = time.time() + 1000
+    n._pointer = lambda: QPointF(n._local_notch().center())
+    _notch_ticks(n, 1.5)
+    assert n.phase == "home" and n.out < 0.05
+    n.stop()
 
 
 def test_notch_peek_can_be_switched_off(qapp, ctrl):
@@ -864,7 +911,7 @@ def test_quick_menu_keeps_everything_the_first_version_had(qapp, ctrl):
     ctrl.settings.set("wake_word", False)
     m = QuickMenu(app, QPoint(300, 300), "right")
     buttons = {b.text().strip(): b for b in m.findChildren(QPushButton)}
-    assert {"Copy last", "Hide parrot", "Dictate", "Ask / command"} <= set(buttons)
+    assert {"Copy last", "Hide parrot", "Dictate", "Ask or command"} <= set(buttons)
     from parrot.frontend.widgets import IconButton
     assert "Quit Parrot" in {b.toolTip() for b in m.findChildren(IconButton)}
     assert "Pause" in buttons or "Resume" in buttons
@@ -929,3 +976,144 @@ def test_about_page_in_a_company_build_has_no_report_button(qapp, ctrl, mode, mo
     monkeypatch.setattr(config, "HOMEPAGE", "")
     page = AboutPage(_App(ctrl))
     assert "Report a problem" not in [b.text() for b in page.findChildren(Button)]
+
+
+def test_a_background_refresh_never_wipes_what_the_user_is_typing(qapp, ctrl):
+    """A finished dictation refreshes the window. Text typed (or just dictated) into a settings field and not
+    saved yet must survive that, and a theme change too."""
+    from PySide6.QtTest import QTest
+
+    from parrot.frontend.main_window import MainWindow
+    w = MainWindow(_App(ctrl))
+    w.show_page("apps")
+    page = w.pages["apps"]
+    assert not page.has_unsaved_edits()
+    page.rules_box.setFocus()
+    QTest.keyClicks(page.rules_box, "Always sign with my initials")
+    assert page.has_unsaved_edits()
+    w.refresh()                                         # what a finished dictation does
+    assert page.rules_box.toPlainText() == "Always sign with my initials"
+    w.rebuild()                                         # the system switching to dark mode
+    assert w.pages["apps"] is page and page.rules_box.toPlainText() == "Always sign with my initials"
+    page._save()
+    assert not page.has_unsaved_edits()
+    w.refresh()                                         # saved: the colours follow now
+    assert w.pages["apps"] is not page
+
+    w.show_page("styles")
+    styles = w.pages["styles"]
+    QTest.keyClicks(styles.instructions, " Keep it short.")
+    typed = styles.instructions.toPlainText()
+    w.refresh()
+    assert styles.instructions.toPlainText() == typed
+
+
+def test_onboarding_is_never_a_dead_end(qapp, ctrl):
+    """Connected to a provider that cannot hear: the step says what is missing and offers to set it up later."""
+    from parrot.frontend.onboarding import STEPS, Onboarding
+    done = []
+    o = Onboarding(_App(ctrl), on_done=lambda: done.append(1))
+    o._go(STEPS.index("connect"))
+    assert o.skip_btn.isVisibleTo(o) and o.skip_btn.text() == "Set up later"
+    o.close()
+    assert done == [1] and not o._poll.isActive()
+
+
+def test_a_card_closed_while_the_answer_is_coming_stays_closed(qapp, ctrl):
+    from parrot.frontend.answercard import AnswerCard
+    c = AnswerCard(_App(ctrl))
+    c.show_thinking("What is this?")
+    assert c.alive
+    c.close_card()
+    c.show_answer("The answer nobody is waiting for")
+    assert not c.alive and c.state == "thinking"
+    c.show_answer("A transcript of a dropped file", kind="transcript")     # something new, not that answer
+    assert c.alive and c.state == "answer"
+    c.close_card()                                                          # closing a finished card: nothing held
+    c.show_thinking("Next question")
+    c.show_answer("Next answer")
+    assert c.alive and c.answer == "Next answer"
+
+
+def test_settings_pages_show_what_was_changed_elsewhere(qapp, ctrl):
+    """A switch flipped from the parrot's menu, a word Parrot learned, a headset plugged in: the open page follows."""
+    from parrot.frontend.pages.dictionary import DictionaryPage
+    from parrot.frontend.pages.voice import VoicePage
+    app = _App(ctrl)
+    voice = VoicePage(app)
+    switch = next(t for t, key, _d in voice._toggles if key == "speak_answers")
+    was = switch.isChecked()
+    ctrl.settings.set("speak_answers", not was)
+    voice.refresh()
+    assert switch.isChecked() is (not was)
+    words = DictionaryPage(app)
+    ctrl.memory.data.setdefault("terms", []).append("Siobhan")
+    words.refresh()
+    from PySide6.QtWidgets import QLabel
+    shown = [w.text() for w in words.findChildren(QLabel)]
+    assert "Siobhan" in shown
+
+
+def test_the_microphone_is_remembered_by_name(monkeypatch):
+    from parrot.backend.voice.stt import audio
+    monkeypatch.setattr(audio, "list_input_devices", lambda: [(2, "Built-in"), (5, "Headset")])
+    assert audio.input_device("Headset") == 5 and audio.input_device(None) is None
+    assert audio.input_device("Unplugged mic") is None          # falls back to the system's default
+    assert audio.input_device(2) == 2 and audio.input_device(9) is None
+
+
+def test_the_answer_card_opens_web_links_only(qapp, monkeypatch):
+    from PySide6.QtCore import QUrl
+
+    from parrot.frontend import answercard
+    opened = []
+    monkeypatch.setattr(answercard.QDesktopServices, "openUrl", lambda url: opened.append(url.toString()))
+    for link in ("https://example.com/a", "file:///etc/passwd", "ms-settings:privacy", "HTTP://example.com"):
+        answercard._open_web_link(QUrl(link))
+    assert opened == ["https://example.com/a", "http://example.com"]
+
+
+def test_scrolling_over_a_picker_or_slider_does_not_change_it(qapp):
+    """Found live on 4 Dec: scrolling the General page could move a picker such as the dictation language."""
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QApplication, QComboBox, QSlider, QWidget
+
+    from parrot.frontend.widgets import WheelGuard
+
+    guard = WheelGuard()
+    qapp.installEventFilter(guard)
+    try:
+        page = QWidget()
+        box = QComboBox(page)
+        box.addItems(["Same as spoken", "English", "Spanish"])
+        slider = QSlider(Qt.Orientation.Horizontal, page)
+        slider.setRange(0, 100)
+        slider.setValue(50)
+        for w in (box, slider):
+            for delta in (-120, 120):
+                e = QWheelEvent(QPointF(5, 5), QPointF(5, 5), QPoint(0, 0), QPoint(0, delta),
+                                Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+                                Qt.ScrollPhase.NoScrollPhase, False)
+                QApplication.sendEvent(w, e)
+        assert box.currentText() == "Same as spoken"
+        assert slider.value() == 50
+    finally:
+        qapp.removeEventFilter(guard)
+
+
+def test_translating_dictation_is_off_unless_chosen_and_says_so(qapp, ctrl):
+    """Seen live on 4 Dec: "Write my text in: English" was read as "in English letters" and every Hindi and
+    Tamil dictation came out translated. The picker now says what it does, and the first choice is no translation."""
+    from PySide6.QtWidgets import QComboBox, QLabel
+
+    from parrot.frontend.pages.general import GeneralPage
+    page = GeneralPage(_App(ctrl))
+    text = " | ".join(lbl.text() for lbl in page.findChildren(QLabel))
+    assert "Translate what I dictate" in text and "Write my text in" not in text
+    box = next(b for b in page.findChildren(QComboBox) if b.findText("Don't translate") >= 0)
+    assert box.currentText() == "Don't translate" and box.itemText(1) == "Translate to English"
+    box.setCurrentIndex(1)
+    assert ctrl.settings.get("output_language") == "English"            # saved the way the pipeline reads it
+    box.setCurrentIndex(0)
+    assert ctrl.settings.get("output_language") == "Same as spoken"

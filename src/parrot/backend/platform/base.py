@@ -6,6 +6,7 @@ Coordinates: every position returned (caret, windows) is in Qt *logical* screen 
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -36,6 +37,14 @@ class SystemVoice:
     name: str
     language: str        # lang code ("en", "hi", ...) or "" if unknown
     quality: int = 0     # higher = better (for automatic choice)
+
+
+SELECT_BACK_MAX = 1500      # longer than this is not selected key by key: too slow, too easy to disturb
+
+
+def squash(text: str | None) -> str:
+    """Text with every run of whitespace as one space: how two copies of "the same text" are compared."""
+    return " ".join((text or "").split())
 
 
 # Logical key actions used by voice commands; each backend maps them to its own shortcuts.
@@ -92,6 +101,43 @@ class Platform:
 
     def get_selected_text(self) -> str:
         return ""
+
+    def extend_selection(self, chars: int) -> bool:
+        """Hold Shift and press Left `chars` times (negative: Right, which gives characters back)."""
+        return False
+
+    def collapse_selection(self) -> bool:
+        """Drop the selection and leave the cursor at its right-hand end."""
+        return False
+
+    def select_last_insert(self, text: str, ctx: AppContext | None = None) -> bool:
+        """Select `text`, which Parrot typed a moment ago and which should end at the cursor. True only when
+        the app's selection was read back and is that text; otherwise the selection is dropped again.
+
+        The text is selected backwards from the cursor and then checked. Apps count a paragraph break or an
+        emoji as one step or two, so the first try may be a few characters off: it is adjusted and re-read."""
+        want = squash(text)
+        if not want or len(text) > SELECT_BACK_MAX or (ctx is not None and "terminal" in ctx.categories):
+            return False
+        if not self.extend_selection(len(text)):
+            return False
+        got = ""
+        for attempt in range(3):
+            time.sleep(0.15)
+            got = squash(self.get_selected_text())
+            if got == want:
+                return True
+            if attempt == 2 or not got:
+                break
+            if got.endswith(want):
+                self.extend_selection(len(want) - len(got))          # took too much: give some back
+            elif want.endswith(got):
+                self.extend_selection(len(want) - len(got))          # not all of it yet
+            else:
+                break
+        if got:
+            self.collapse_selection()
+        return False
 
     def get_clipboard(self) -> str | None:
         return None

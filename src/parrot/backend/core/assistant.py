@@ -216,6 +216,65 @@ def selection_request(text: str) -> bool:
     return bool(verb and _SELECTION_REF.search(body))
 
 
+# --- "change it": an instruction about the text Parrot typed a moment ago, with nothing selected ---------
+_LEAD_IN = re.compile(r"^(?:(?:no|ok|okay|actually|hmm|sorry|wait|well)[,.\s]+)+", re.I)
+_REVISE_VERBS = (r"(?:make|rewrite|re-write|reword|rephrase|paraphrase|shorten|lengthen|expand|condense|trim|"
+                 r"tighten|fix|correct|proofread|polish|improve|edit|revise|simplify|translate|turn|convert|"
+                 r"change|format|reformat|soften|clean\s+up)")
+_IT = (r"(?:it|that|this(?=\s+(?:to|into|in|more|less|a\s+(?:bit|little)|shorter|longer|sound|be|so|as)\b"
+       r"|[\s.!?]*$))")
+# said on its own it is about the text: "change it to Friday", "make that more formal", "shorten it"
+_REVISE_IT = re.compile(rf"^{_REVISE_VERBS}\s+{_IT}(?!\w)", re.I)
+# ...but these are things people say to each other: "make it happen", "make it work by Friday"
+_NOT_ABOUT_TEXT = re.compile(
+    r"^make\s+(?:it|that|this)\s+(?:happen|work|count|rain|up|big|there|home|back|through|out|on\s+time|"
+    r"to\s+the|a\s+priority|clear\s+that|easy\s+for)\b|"
+    r"\b(?:asap|before|after|until|later|when\s+you|if\s+you|and\s+(?:let|send|get|tell)\s+(?:me|us|him|her|them))\b",
+    re.I)
+_RETRY = re.compile(r"^(?:(?:try|do|say|write)\s+(?:it|that)\s+again|try\s+again|redo\s+(?:it|that)|"
+                    r"(?:another|a\s+different)\s+(?:version|way)|(?:rephrase|reword|rewrite))\b", re.I)
+_EARLIER_TEXT = re.compile(
+    r"\b(?:it|that|this)\b|"
+    r"\bthe\s+(?:last|previous|first|second|third|final|opening|closing)\s+\w+|"
+    r"\bthe\s+(?:text|email|mail|message|draft|reply|note|paragraph|sentence|wording|tone|greeting|ending|"
+    r"sign-?off|subject|opening|intro)\b|"
+    r"\bwhat\s+(?:i|you)\s+(?:just\s+)?(?:said|wrote|typed|dictated)\b", re.I)
+_SWAP_WORDS = re.compile(r"^(?:replace|change|swap)\s+\S.*\s(?:with|to|for|into)\s+\S", re.I)
+
+
+def _instruction_body(text: str) -> str:
+    t = _LEAD_IN.sub("", _clean(text)).strip()
+    return _POLITE.sub("", t, count=1).strip(" ,").lower()
+
+
+def is_retry(text: str) -> bool:
+    """ "Try again" / "redo that": the same text once more, worded differently."""
+    body = _instruction_body(text)
+    return bool(_RETRY.match(body)) and len(body.split()) <= 6 and not _NOT_ABOUT_TEXT.search(body)
+
+
+def revision_request(text: str, strict: bool = True) -> bool:
+    """Right after Parrot typed something: is this an instruction to change that text?
+
+    `strict` is for plain dictation, where the same words could be meant for another person, so only the
+    clear forms count ("change it to Friday", "make it shorter", "try again"). After "Hey Parrot" or the
+    command shortcut the user is talking to Parrot, and any edit that points at the earlier text counts
+    ("fix the last sentence", "replace Tuesday with Friday")."""
+    body = _instruction_body(text)
+    if not body:
+        return False
+    if is_retry(text):
+        return True
+    if strict:
+        return bool(_REVISE_IT.match(body)) and not _NOT_ABOUT_TEXT.search(body)
+    if _SWAP_WORDS.match(body):
+        return True
+    return bool(_EDIT_VERBS.match(body) and _EARLIER_TEXT.search(body))
+
+
+RETRY_INSTRUCTION = "Write this again in a different way. Keep the meaning, the language and the tone."
+
+
 # a screen question that asks Parrot to DO something with what it sees (so it is for Parrot even in a chat)
 _SCREEN_TASK = re.compile(
     r"\b(?:summari[sz]e|sum\s+up|explain|describe|read\s+(?:it|this|that|me)|tell\s+me|translate|"
@@ -226,6 +285,28 @@ _SCREEN_TASK = re.compile(
 _ABOUT_SCREEN = re.compile(
     r"\b(?:what|can|do|could)\s+(?:do\s+)?you\s+see\b|\b(?:on|at)\s+(?:my|the|this)\s+screen\b|"
     r"\b(?:look|read)\s+(?:at\s+)?(?:my|the|this)\s+screen\b|\bsee\s+my\s+screen\b", re.I)
+
+
+# Parrot is asked to look: "what do you see?", "look at my screen", "can you see my screen"
+_ASKED_TO_LOOK = re.compile(
+    r"\b(?:what|can|do|could)\s+(?:do\s+)?you\s+see\b|\b(?:look|read)\s+(?:at\s+)?(?:my|the|this)\s+screen\b|"
+    r"\bsee\s+my\s+screen\b", re.I)
+
+
+def asks_about_screen(text: str) -> bool:
+    """In a plain dictation: is this a question for Parrot about the screen? The words "on my screen" alone are
+    not enough, they are in ordinary sentences too ("Click the button on the screen to continue.", "The error on
+    my screen says access denied."). It takes a request to look, or a question or task about what is there."""
+    t = _clean(text)
+    if not t or not _ABOUT_SCREEN.search(t):
+        return False
+    return bool(_ASKED_TO_LOOK.search(t) or _QWORD.match(t) or _SCREEN_TASK.search(t)
+                or (text or "").rstrip().endswith("?"))
+
+
+def screen_task(text: str) -> bool:
+    """The screen question asks Parrot to do something with what it sees (summarize, explain, find ...)."""
+    return bool(_SCREEN_TASK.search(text or ""))
 
 
 def heuristic_classify(instruction: str, has_selection: bool, app_proc: str = "") -> str | None:
@@ -290,9 +371,9 @@ def classify_command(instruction: str, has_selection: bool, app_proc: str = "", 
     """Return "edit" | "write" | "answer" | "sheet" for a spoken command.
 
     Heuristics decide clear cases without any I/O. For ambiguous ones, if `ai`
-    (an AIClient) and `model` are given, the model is asked for a single word
-    within `timeout` seconds; any failure falls back to the default
-    ("edit" with a selection, else "write" - i.e. today's behaviour).
+    (anything with `chat(model, system, user, ...)`) and `model` are given, the model is asked for a single
+    word within `timeout` seconds; any failure falls back to the default ("edit" with a selection, else
+    "write").
     """
     label = heuristic_classify(instruction, has_selection, app_proc)
     if label:

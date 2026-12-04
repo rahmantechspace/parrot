@@ -141,3 +141,17 @@ def wait(cond, timeout=2.0):
             return True
         time.sleep(0.01)
     return False
+
+
+@pytest.mark.parametrize("text", [
+    "Shital will join the call", "Shitij sent the deck", "Désolé pour le retard", "Use a flame retardant coating",
+    "I edited it in Picsart", "El cono naranja está en la calle", "We fly to Pula on Monday",
+    "Pundalik approved it", "It runs on a dumb terminal"])
+def test_names_and_ordinary_words_are_not_profanity(text):
+    assert workplace.find_profanity(text) == []
+
+
+def test_real_profanity_is_still_found_and_the_users_dictionary_is_respected():
+    assert workplace.find_profanity("this is shit") and workplace.find_profanity("shitty job")
+    assert workplace.find_profanity("that was retarded")
+    assert workplace.find_profanity("Ask Kutta about it") and not workplace.find_profanity("Ask Kutta about it", ["Kutta"])

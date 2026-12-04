@@ -88,7 +88,7 @@ def test_prompt_addendum_contents(ar):
     assert text.startswith("APP RULES for Slack")
     assert rule in text
     assert rules.TONE_PRESETS["formal"]["instruction"] in text
-    assert "highest priority" in text and "never make you answer" in text
+    assert "come before the style and the tone" in text and "never make you answer" in text
     assert "CODE-SWITCHING" not in text
     assert ar.prompt_addendum(A("teams.exe")) == ""
 
@@ -117,7 +117,7 @@ def test_code_switching(ar):
     ar.code_switching = "romanized"
     text = ar.prompt_addendum(A("notepad.exe"))
     assert text == ROMANIZED_INSTRUCTION
-    assert "Latin script" in text and "Devanagari" in text and "Matlab main bata rahi hoon" in text
+    assert "Latin script" in text and "Devanagari" in text and "kya haal hai" in text
     ar.set_rules("slack.exe", "tag people")
     both = ar.prompt_addendum(A("slack.exe"))
     assert both.startswith("APP RULES for Slack") and both.endswith(ROMANIZED_INSTRUCTION)

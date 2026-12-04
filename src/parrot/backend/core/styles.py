@@ -12,11 +12,3 @@ def match_persona(personas, ctx):
             if p.get("enabled", True) and any(t.lower() in title for t in p.get("titles", []) if t):
                 return p
     return None
-
-
-def app_label(ctx_or_process):
-    """Friendly app name from an AppContext or a stored process/app key."""
-    from parrot.apps import AppContext, label_for
-    if isinstance(ctx_or_process, AppContext):
-        return ctx_or_process.label
-    return label_for(ctx_or_process or "app")

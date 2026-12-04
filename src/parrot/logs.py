@@ -36,8 +36,9 @@ KEPT_FILES = 3
 
 
 def verbose() -> bool:
-    """Is this a debugging run (PARROT_DEBUG set)?"""
-    return bool(os.environ.get("PARROT_DEBUG"))
+    """Is this a debugging run? Only `PARROT_DEBUG=1` makes it one: "0", "false" or a leftover empty setting in
+    a shell profile must never put the user's words in the log."""
+    return os.environ.get("PARROT_DEBUG") == "1"
 
 
 def said(text: str | None, limit: int = 60) -> str:

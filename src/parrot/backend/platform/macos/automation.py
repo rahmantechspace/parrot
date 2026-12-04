@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 import time
 
+from parrot import logs
 from parrot.backend.integrations.mentions import best_match, candidate_name
 from parrot.backend.integrations.sheets import col_to_idx, idx_to_col, to_tsv
 from parrot.backend.platform.macos import ax
@@ -30,19 +31,24 @@ def osascript(script: str, timeout: float = 6.0) -> str | None:
         log.info("osascript failed: %s", e)
         return None
     if r.returncode != 0:
-        log.info("osascript error: %s", (r.stderr or "").strip()[:200])
+        # AppleScript quotes the value it choked on, and that can be the user's cells: "Can't set item 5 of
+        # {...} to {{"Q3 revenue", ...}}". The log gets the error number; the words only in a debugging run.
+        err = (r.stderr or "").strip()
+        number = re.search(r"\((-?\d+)\)\s*$", err)
+        log.info("osascript error %s%s", number.group(1) if number else "(no number)",
+                 ": " + err[:200] if logs.verbose() else "")
         return None
     return r.stdout.rstrip("\n")
 
 
-_READ_SELECTION = r'''
-tell application "Microsoft Excel"
-    set sel to selection
-    set addr to get address sel
-    set v to value of sel
-end tell
+# A cell may hold a line break (Alt+Enter) or a tab, so cells and rows are not separated by those: cells by the
+# "unit separator" character (31), rows by the "record separator" (30), which no cell contains.
+_CELL_END, _ROW_END = "\x1f", "\x1e"
+_READ_VALUES = r'''
+set cellEnd to (ASCII character 31)
+set rowEnd to (ASCII character 30)
 set AppleScript's text item delimiters to ""
-set out to addr & linefeed
+set out to addr & rowEnd
 if class of v is list then
     repeat with r in v
         set cells to {}
@@ -53,18 +59,35 @@ if class of v is list then
         else
             set end of cells to (r as text)
         end if
-        set AppleScript's text item delimiters to tab
-        set out to out & (cells as text) & linefeed
+        set AppleScript's text item delimiters to cellEnd
+        set out to out & (cells as text) & rowEnd
     end repeat
 else
-    set out to out & (v as text) & linefeed
+    set out to out & (v as text) & rowEnd
 end if
 return out
 '''
+_READ_SELECTION = r'''
+tell application "Microsoft Excel"
+    set sel to selection
+    set addr to get address sel
+    set v to value of sel
+end tell
+''' + _READ_VALUES
+
+
+def parse_selection(out: str) -> tuple[list[list[str]], str]:
+    """What `_READ_SELECTION` returned -> (rows of cells, the address of the top-left cell)."""
+    records = out.split(_ROW_END)
+    addr = records[0].split(":")[0].replace("$", "").strip()
+    rows = [[_norm_cell(c) for c in rec.split(_CELL_END)] for rec in records[1:]]
+    while rows and not any(c.strip() for c in rows[-1]):
+        rows.pop()
+    return rows, addr
 
 
 def _norm_cell(s: str) -> str:
-    s = s.replace("\r", " ").replace("\n", " ")
+    s = s.replace("\r", " ").replace("\n", " ").replace("\t", " ")    # one cell stays one cell in the table
     m = re.fullmatch(r"(-?\d+)\.0", s)
     return m.group(1) if m else s
 
@@ -91,11 +114,7 @@ class ExcelScript:
         out = osascript(_READ_SELECTION, timeout=10)
         if not out:
             return None
-        lines = out.split("\n")
-        addr = lines[0].split(":")[0].replace("$", "")
-        rows = [[_norm_cell(c) for c in ln.split("\t")] for ln in lines[1:]]
-        while rows and not any(c.strip() for c in rows[-1]):
-            rows.pop()
+        rows, addr = parse_selection(out)
         return (to_tsv(rows), addr) if rows else None
 
     def select(self, address: str) -> bool:

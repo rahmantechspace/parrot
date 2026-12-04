@@ -178,7 +178,7 @@ class Output:
 
     Opening an audio stream takes ~0.4-0.9 s (device wake-up), so the
     stream stays open between utterances and is closed after `idle_s` of
-    silence. `warm()` opens it ahead of time.
+    silence.
     """
 
     def __init__(self, device=None, idle_s: float = 20.0):

@@ -6,7 +6,6 @@ import re
 
 from parrot.backend.core import lang as _lang
 
-FILLERS = r"\b(um+|uh+|erm+|er|ah+|hmm+|mm+)\b[,.]?\s*"
 # Word characters incl. the combining vowel signs of Indic / Arabic scripts (not matched by \w).
 _WCH = r"\ẁ-ͯؐ-ًؚ-ٰٟۖ-ۭऀ-෿"
 _B1, _B2 = rf"(?<![{_WCH}])", rf"(?![{_WCH}])"
@@ -32,6 +31,23 @@ _LANG_FILLERS = {
 _SAFE_FILLERS = r"uh+|hmm+|mm+"
 
 
+# "new line" / "new paragraph" as things, not commands: "a new line of products", "the new paragraph reads well"
+_OWNED = r"(?<!\ba )(?<!\ban )(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bour )(?<!\byour )(?<!\btheir )" \
+         r"(?<!\banother )(?<!\bevery )(?<!\beach )(?<!\bone )(?<!\bbrand )"
+_NEW_PARAGRAPH = re.compile(_OWNED + r"\bnew paragraph\b(?! of\b)[,.]?\s*", re.IGNORECASE)
+_NEW_LINE = re.compile(_OWNED + r"\bnew line\b(?! (?:of|items?)\b)[,.]?\s*", re.IGNORECASE)
+
+
+def _drop_filler(m: re.Match[str]) -> str:
+    """A hesitation sound goes; the same letters as an abbreviation or a unit stay: "the ER", "5 mm"."""
+    word = m.group(1)
+    if len(word) > 1 and word.isupper():
+        return m.group(0)
+    if re.search(r"\d\s*$", m.string[:m.start()]):
+        return m.group(0)
+    return ""
+
+
 def basic_cleanup(text, remove_fillers=True, language=None):
     """Offline tidy-up: hesitation sounds, spacing before punctuation, spoken new line/paragraph.
 
@@ -41,11 +57,12 @@ def basic_cleanup(text, remove_fillers=True, language=None):
     if remove_fillers:
         code = language or _lang.detect(text, include_unsupported=True) or "en"
         pat = _LANG_FILLERS.get(code, _SAFE_FILLERS)
-        text = re.sub(_B1 + "(?:" + pat + ")" + _B2 + _FILLER_TAIL, "", text, flags=re.IGNORECASE)
+        text = re.sub(_B1 + "(" + pat + ")" + _B2 + _FILLER_TAIL, _drop_filler, text, flags=re.IGNORECASE)
     text = re.sub(r"\s+([,.!?;:،؛؟。，！？、।۔])", r"\1", text)
     text = re.sub(r"[ \t]{2,}", " ", text)
-    text = re.sub(r"\bnew paragraph\b[,.]?\s*", "\n\n", text, flags=re.IGNORECASE)
-    text = re.sub(r"\bnew line\b[,.]?\s*", "\n", text, flags=re.IGNORECASE)
+    text = _NEW_PARAGRAPH.sub("\n\n", text)
+    text = _NEW_LINE.sub("\n", text)
+    text = re.sub(r"[ \t]+\n", "\n", text)               # no space left hanging before a spoken line break
     return text.strip()
 
 
