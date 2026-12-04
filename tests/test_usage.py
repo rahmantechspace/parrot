@@ -31,12 +31,12 @@ def test_tokens_are_summed_per_route_and_per_provider_with_the_most_used_one_on_
 
 
 def test_a_price_hook_beats_the_built_in_table_and_unknown_routes_cost_nothing(tmp_path):
-    def dial_prices(route):
+    def extension_prices(route):
         return (2.5, 10.0) if route == "acme:gpt-4o" else None
-    U.register_prices(dial_prices)
-    U.register_prices(dial_prices)                                   # idempotent
+    U.register_prices(extension_prices)
+    U.register_prices(extension_prices)                                   # idempotent
     try:
-        assert U.PRICE_HOOKS.count(dial_prices) == 1
+        assert U.PRICE_HOOKS.count(extension_prices) == 1
         assert abs(U.estimate_cost("acme:gpt-4o", 1_000_000, 100_000) - 3.5) < 1e-9
         assert U.estimate_cost("acme:whisper-001", 10, 10) is None    # no hook answer, not in the table
         assert U.estimate_cost("openai:gpt-4o", 1_000_000, 0) == 2.5  # the table still prices the rest
@@ -44,7 +44,7 @@ def test_a_price_hook_beats_the_built_in_table_and_unknown_routes_cost_nothing(t
         u.record("command", "acme", "gpt-4o", Usage(1_000_000, 0))
         assert abs(u.summary()["month"]["providers"]["acme"]["cost"] - 2.5) < 1e-9
     finally:
-        U.PRICE_HOOKS.remove(dial_prices)
+        U.PRICE_HOOKS.remove(extension_prices)
 
 
 def test_token_counts_read_short():
