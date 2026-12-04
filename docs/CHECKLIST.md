@@ -265,7 +265,11 @@ added to `catalog.RETIRED`, not from the day it stops (decided 2 Dec).
 - [ ] macOS signing and notarisation (Apple Developer ID); Windows signing (SignPath, needs the public repo)
 - [ ] GitHub account: two-factor sign-in on, SSH key added as a signing key
 - [ ] Repository public: add `push` / `pull_request` back to `ci.yml`; re-check secret scanning, push
-      protection, CodeQL, private vulnerability reporting and the `protect-main` rule
+      protection, CodeQL and private vulnerability reporting; apply the `protect-main` rule (the file and the
+      steps are in `.github/rulesets/`; a free private repository cannot have branch rules, checked 5 Dec).
+      Until then `main` is guarded by habit only: no direct commits, no force-push
+- [x] History scanned before going public (5 Dec): no real key in any of 1,255 objects on any branch, no
+      sensitive file ever committed, commits carry the GitHub no-reply address
 - [ ] Update check seen working against a real published release
 - [ ] @mentions in Outlook and Teams on macOS, and always-on "Hey Parrot", seen live
 
