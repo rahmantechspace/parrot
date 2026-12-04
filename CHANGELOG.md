@@ -23,6 +23,8 @@ Parrot rebuilt as a vendor-neutral, cross-platform app.
 - **Parrot no longer "learns a correction" from its own rewrite:** after it changed text it had typed (a
   rewrite, "change it", "scratch that"), the check that learns from your edits took Parrot's change for
   yours. Found in the live walk-through on 4 Dec.
+- **The app's ID is `app.heyparrot.desktop`** (was `com.parrot.voice`, a domain that is not ours). Anyone who
+  ran an earlier build grants Microphone and Accessibility once more; settings, history and keys are kept.
 - **Faster default models, measured on 5 Dec with Parrot's own prompts:** OpenAI clean-up moves from
   `gpt-6-luna` (1.5 s) to `gpt-5.4-mini` (0.9 s), with the same text from both. Grok instructions move from
   `grok-4.3` (11 to 15 s for "rewrite this email with action items") to `grok-4.20-0309-non-reasoning`

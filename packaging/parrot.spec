@@ -62,7 +62,7 @@ if IS_MAC:
         coll,
         name="Parrot.app",
         icon=icon if os.path.exists(icon) else None,
-        bundle_identifier="com.parrot.voice",
+        bundle_identifier="app.heyparrot.desktop",
         version=__version__,
         info_plist={
             "CFBundleName": "Parrot",

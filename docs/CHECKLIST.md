@@ -274,8 +274,9 @@ added to `catalog.RETIRED`, not from the day it stops (decided 2 Dec).
 Every source file was read by an independent reviewer (AI layer, core logic, platform / voice / storage, UI);
 the release setup was checked by hand. What was found and fixed is in `CHANGELOG.md`. What is left:
 
-- [ ] **Decide the bundle ID before the first public release.** It is `com.parrot.voice`, a domain that is not
-      ours. Changing it later resets every user's macOS permissions. `io.github.rahmantechspace.parrot` is safe.
+- [x] **Bundle ID decided (5 Dec): `app.heyparrot.desktop`**, from heyparrot.app, which is ours. It was
+      `com.parrot.voice`, a domain that is not ours. It must not change after the first public release: that
+      would reset every user's macOS permissions.
 - [ ] **Intel Macs.** The build is Apple silicon only (the README says so now). A second build on an Intel
       runner would cover them.
 - [ ] **Primary buttons in light mode:** white on the parrot green is 3.2:1, under the 4.5:1 usually asked for

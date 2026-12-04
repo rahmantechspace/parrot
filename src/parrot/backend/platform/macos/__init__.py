@@ -10,13 +10,15 @@ import sys
 import time
 from pathlib import Path
 
+from parrot import APP_ID
 from parrot.apps import AppContext
 from parrot.backend.platform.base import CaretInfo, Platform
 from parrot.backend.platform.macos import ax
 
 log = logging.getLogger(__name__)
 
-LAUNCH_AGENT = Path.home() / "Library" / "LaunchAgents" / "com.parrot.voice.plist"
+LAUNCH_AGENT = Path.home() / "Library" / "LaunchAgents" / f"{APP_ID}.plist"
+_OLD_LAUNCH_AGENT = LAUNCH_AGENT.with_name("com.parrot.voice.plist")     # the ID builds had before 5 Dec 2026
 _PRIVACY_URLS = {
     "microphone": "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
     "accessibility": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
@@ -288,6 +290,7 @@ class MacPlatform(Platform):
 
     # ---- system
     def set_autostart(self, enabled: bool) -> None:
+        _OLD_LAUNCH_AGENT.unlink(missing_ok=True)        # or an earlier build's entry would start Parrot twice
         if enabled:
             if getattr(sys, "frozen", False):
                 exe = Path(sys.executable)
@@ -297,7 +300,7 @@ class MacPlatform(Platform):
                 args = [sys.executable, "-m", "parrot", "--background"]
             LAUNCH_AGENT.parent.mkdir(parents=True, exist_ok=True)
             LAUNCH_AGENT.write_bytes(plistlib.dumps({
-                "Label": "com.parrot.voice", "ProgramArguments": args, "RunAtLoad": True,
+                "Label": APP_ID, "ProgramArguments": args, "RunAtLoad": True,
                 "ProcessType": "Interactive"}))
         else:
             try:

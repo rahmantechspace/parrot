@@ -72,7 +72,7 @@ def main():
     plist = {
         "CFBundleName": "Parrot Dev",
         "CFBundleDisplayName": "Parrot Dev",
-        "CFBundleIdentifier": "com.parrot.voice.dev",
+        "CFBundleIdentifier": "app.heyparrot.desktop.dev",
         "CFBundleExecutable": "parrot-dev",
         "CFBundleIconFile": "Parrot.icns",
         "CFBundlePackageType": "APPL",
