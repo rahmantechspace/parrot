@@ -90,6 +90,11 @@ More: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · decisions: [`docs/DECISI
 release checklist: [`docs/CHECKLIST.md`](docs/CHECKLIST.md) · finding a fault:
 [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md).
 
+## Website
+
+heyparrot.app is in its own repository, [`parrot-website`](https://github.com/rahmantechspace/parrot-website).
+When a feature described on the page changes here, change the page there.
+
 ## Credits
 
 Designed and built with ♥ by Rahman, from the first sketch of the parrot to the last line of code.
