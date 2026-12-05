@@ -887,3 +887,54 @@ def test_a_command_on_text_keeps_what_the_text_says():
     assert "Every fact, name, number, date, request and decision" in with_text
     assert "unless the instruction asks to shorten, remove or change it" in with_text
     assert "Every fact" not in command_prompt(None, {}, "Outlook", False)      # writing something new
+
+
+def test_an_instruction_the_fixed_phrases_miss_is_read_for_its_intent(ctrl, monkeypatch):
+    """Seen live on 5 Dec: "YouTube. Tata EV cars." was typed into the page, "Open YouTube, search for ..." was
+    answered with a link, and "Open Outlook. And send an email to ..." was typed as text."""
+    asked = []
+    replies = {"YouTube. Tata EV cars.": {"do": "search", "site": "youtube", "query": "Tata EV cars"},
+               "Opening notes.": {"do": "open_app", "app": "Notes"},
+               "Opening mail.": {"do": "open_app", "app": "Mail"},
+               "Open Outlook. And send an email to Priya. We are ready.": {"do": "email", "to": "Priya", "app": "Outlook"}}
+
+    def chat_json(job, system, user, timeout=30):
+        asked.append(user)
+        if "Said: " in user:                                         # the question about intent
+            return replies[user.split("Said: ", 1)[1]]
+        return {"to": "Priya", "subject": "Launch", "body": "Hi Priya,\n\nWe are ready.\n"}      # the email itself
+    monkeypatch.setattr(ctrl.router, "chat_json", chat_json)
+    now = time.perf_counter
+    ctrl._run_command("YouTube. Tata EV cars.", None, AppContext(process="comet"), 1.0, now())
+    assert ctrl.plat.opened[-1] == "https://www.youtube.com/results?search_query=Tata+EV+cars"
+    assert ctrl.plat.inserted == []                                   # nothing typed into the page
+    ctrl._run_command("Opening notes.", None, AppContext(process="comet"), 1.0, now())
+    assert ctrl.plat.opened[-1] == "app:Notes"
+    ctrl._run_command("Opening mail.", None, AppContext(process="comet"), 1.0, now())      # no such app here
+    assert ctrl.plat.opened[-1] == "app:Notes" and ctrl.plat.inserted == []                # said so, not typed
+    assert any("couldn't find an app called Mail" in str(m) for m in ctrl.ui.shown())
+    ctrl._run_command("Open Outlook. And send an email to Priya. We are ready.", None, AppContext(process="comet"), 1.0, now())
+    assert ctrl.plat.opened[-1].startswith("mailto:Priya?subject=Launch")
+    assert ctrl.plat.inserted == []
+
+
+def test_intent_never_launches_over_selected_text_and_a_slow_answer_means_as_before(ctrl, monkeypatch):
+    monkeypatch.setattr(ctrl.router, "chat_json", lambda *a, **k: {"do": "search", "site": "youtube", "query": "x"})
+    comet = AppContext(process="comet")
+    launch, kind = ctrl._intent("bananas", True, False, comet)       # text is selected: it is about that text
+    assert launch is None and kind == "edit"
+    launch, kind = ctrl._intent("bananas", False, True, comet)       # right after Parrot wrote something
+    assert launch is None and kind == "write"
+    monkeypatch.setattr(ctrl.router, "chat_json", lambda *a, **k: {"do": "sheet"})
+    assert ctrl._intent("total the column", False, False, comet) == (None, "write")     # not a spreadsheet
+    monkeypatch.setattr(ctrl.router, "chat_json", lambda *a, **k: {"do": "answer"})
+    assert ctrl._intent("details of Tata EV cars", False, False, comet) == (None, "answer")
+    monkeypatch.setattr("parrot.backend.core.commands.INTENT_WAIT_S", 0.05)
+
+    def slow(*a, **k):
+        time.sleep(1.0)
+        return {"do": "open_app", "app": "Mail"}
+    monkeypatch.setattr(ctrl.router, "chat_json", slow)
+    t0 = time.perf_counter()
+    assert ctrl._intent("opening mail", False, False, comet) == (None, "write")
+    assert time.perf_counter() - t0 < 0.9

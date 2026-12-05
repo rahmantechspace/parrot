@@ -255,6 +255,14 @@ class MacPlatform(Platform):
         except Exception:
             log.debug("could not start the mail app first", exc_info=True)
 
+    def open_url_in(self, app: str, url: str) -> bool:
+        from parrot.backend.platform.macos.automation import find_app
+        path = find_app(app)
+        if not path:
+            return False
+        subprocess.Popen(["/usr/bin/open", "-a", path, url])
+        return True
+
     def open_app(self, name: str) -> bool:
         from parrot.backend.platform.macos.automation import find_app
         path = find_app(name)
@@ -348,6 +356,15 @@ class MacPlatform(Platform):
 
     def reveal_file(self, path) -> None:
         subprocess.Popen(["/usr/bin/open", "-R", str(path)])
+
+    def mouse_presses(self) -> int | None:
+        try:
+            import Quartz
+            state = Quartz.kCGEventSourceStateCombinedSessionState
+            return sum(int(Quartz.CGEventSourceCounterForEventType(state, kind)) for kind in (
+                Quartz.kCGEventLeftMouseDown, Quartz.kCGEventRightMouseDown, Quartz.kCGEventOtherMouseDown))
+        except Exception:
+            return None
 
     def mouse_down_anywhere(self) -> bool:
         try:

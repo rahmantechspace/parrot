@@ -1117,3 +1117,36 @@ def test_translating_dictation_is_off_unless_chosen_and_says_so(qapp, ctrl):
     assert ctrl.settings.get("output_language") == "English"            # saved the way the pipeline reads it
     box.setCurrentIndex(0)
     assert ctrl.settings.get("output_language") == "Same as spoken"
+
+
+def test_the_parrots_menu_has_a_close_button_and_a_quick_click_elsewhere_closes_it(qapp, ctrl, monkeypatch):
+    """Asked for on 5 Dec: a new user saw no way to close the menu. A click elsewhere was meant to close it, but
+    a quick click or a trackpad tap was over between two looks at the mouse button and went unseen."""
+    from PySide6.QtGui import QCursor
+
+    from parrot.backend import platform as _platform
+    from parrot.frontend.quickmenu import QuickMenu
+    from parrot.frontend.widgets import IconButton
+    app = _App(ctrl)
+    m = QuickMenu(app, QPoint(300, 300), "right")
+    tips = [b.toolTip() for b in m.findChildren(IconButton)]
+    assert tips[-1] == "Close this menu"                              # last in the row, in the corner
+    m.close_button.click()
+    assert not m.alive
+
+    plat = _platform.get()
+    count = [100]
+    monkeypatch.setattr(plat, "mouse_presses", lambda: count[0], raising=False)
+    monkeypatch.setattr(plat, "mouse_down_anywhere", lambda: False, raising=False)      # the button is up again
+    m = QuickMenu(app, QPoint(300, 300), "right")
+    m._arm()
+    monkeypatch.setattr(QCursor, "pos", staticmethod(lambda: m.geometry().center()))
+    count[0] += 1                                                     # a click on the menu itself
+    m._check_outside()
+    assert m.alive
+    monkeypatch.setattr(QCursor, "pos", staticmethod(lambda: m.geometry().bottomRight() + QPoint(200, 200)))
+    m._check_outside()                                                # the pointer moved away, no new click
+    assert m.alive
+    count[0] += 1                                                     # a tap somewhere else, already over
+    m._check_outside()
+    assert not m.alive

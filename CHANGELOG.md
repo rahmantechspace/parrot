@@ -23,6 +23,18 @@ Parrot rebuilt as a vendor-neutral, cross-platform app.
 - **Parrot no longer "learns a correction" from its own rewrite:** after it changed text it had typed (a
   rewrite, "change it", "scratch that"), the check that learns from your edits took Parrot's change for
   yours. Found in the live walk-through on 4 Dec.
+- **The parrot's menu has a close button**, and a click anywhere else closes it reliably. That click was
+  looked for every 60 ms, so a quick click or a trackpad tap, over in less time, was missed and the menu
+  stayed open until the parrot was clicked again. Clicks are now counted, however short.
+- **Instructions are read for what they mean, not only matched against fixed phrases:** "Open YouTube, search
+  for Tata EV cars", "YouTube. Tata EV cars.", "play lo-fi on YouTube", "opening mail" and "Open Outlook and
+  send an email to Priya saying we are ready" now do the thing. On 5 Dec they were typed into the page or
+  answered with a link, because only exact wordings started an action. When the fixed phrases and the rules
+  cannot tell, the quick model is asked once (about 0.6 to 0.9 s; the old one-word question took 2 to 4 s)
+  and may only choose among what Parrot already does; each choice is checked again before anything happens,
+  nothing is launched over selected text, and after 5 s without an answer Parrot carries on as before.
+  A pause in the middle ("Search YouTube for. Sourdough.") no longer ends up in the search, an email draft
+  opens in the mail app that was named, and an app that cannot be found is reported instead of typed.
 - **The app's ID is `app.heyparrot.desktop`** (was `com.parrot.voice`, a domain that is not ours). Anyone who
   ran an earlier build grants Microphone and Accessibility once more; settings, history and keys are kept.
 - **Faster default models, measured on 5 Dec with Parrot's own prompts:** OpenAI clean-up moves from

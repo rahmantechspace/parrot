@@ -172,6 +172,11 @@ class Platform:
         from PySide6.QtGui import QDesktopServices
         return bool(QDesktopServices.openUrl(QUrl(url)))
 
+    def open_url_in(self, app: str, url: str) -> bool:
+        """Open a link with the app the user named ("open Outlook and email ..."). False: not possible here,
+        and the caller opens it the usual way."""
+        return False
+
     def open_file(self, path) -> bool:
         from PySide6.QtCore import QUrl
         from PySide6.QtGui import QDesktopServices
@@ -220,6 +225,12 @@ class Platform:
         from PySide6.QtCore import Qt
         from PySide6.QtGui import QGuiApplication
         return QGuiApplication.mouseButtons() != Qt.MouseButton.NoButton
+
+    def mouse_presses(self) -> int | None:
+        """How many times a mouse button has gone down so far, anywhere on screen; None where the system keeps
+        no such count. A quick click or a trackpad tap is over in a few milliseconds, between two looks at
+        `mouse_down_anywhere`, and the count still shows it."""
+        return None
 
     def make_floating(self, widget, interactive: bool = True, level: str = "floating") -> None:
         """Native tweaks for an always-on-top window that never takes focus."""

@@ -117,7 +117,8 @@ class QuickMenu(FloatingWindow):
         self._anim.start()
         self._armed = False
         QTimer.singleShot(300, self._arm)
-        self._watch = QTimer(self, interval=60)
+        self._presses = None
+        self._watch = QTimer(self, interval=30)
         self._watch.timeout.connect(self._check_outside)
         self._watch.start()
 
@@ -142,6 +143,10 @@ class QuickMenu(FloatingWindow):
         head.addStretch(1)
         head.addWidget(IconButton("settings", "Open Parrot", self._open_main, size=28))
         head.addWidget(IconButton("power", "Quit Parrot", lambda: self._do(self.app.quit), size=28))
+        # the way out that needs no explaining. A click anywhere else closes the menu too, and so does a second
+        # click on the parrot, but a new user has to be told those; an X they already know.
+        self.close_button = IconButton("x", "Close this menu", self.close_menu, size=28)
+        head.addWidget(self.close_button)
         lay.addLayout(head)
         # listen buttons
         row = QHBoxLayout()
@@ -274,6 +279,14 @@ class QuickMenu(FloatingWindow):
 
     def _arm(self):
         self._armed = True
+        self._presses = self._count_presses()
+
+    @staticmethod
+    def _count_presses():
+        try:
+            return _platform.get().mouse_presses()
+        except Exception:
+            return None
 
     def _check_outside(self):
         if not self._armed or not self.alive:
@@ -282,6 +295,9 @@ class QuickMenu(FloatingWindow):
             down = _platform.get().mouse_down_anywhere()
         except Exception:
             down = False
+        presses = self._count_presses()            # a click that was over before this look still counts
+        if presses is not None and presses != self._presses:
+            self._presses, down = presses, True
         if not down:
             return
         from PySide6.QtGui import QCursor

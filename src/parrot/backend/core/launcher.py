@@ -81,8 +81,51 @@ _NOT_APP = re.compile(r"^(?:a|an|the|new|this|that|it|up|bracket|paren|quote|lin
                       r"settings|menu|window|link|door|mind)\b", re.I)
 
 
+def tidy(text: str) -> str:
+    """One instruction as one sentence. Said with a pause, "search YouTube for ... sourdough" comes back as
+    "Search YouTube for. Sourdough." and the full stop in the middle would end up in the search."""
+    return re.sub(r"(?<=[^\W\d])[.!?]+\s+(?=\S)", " ", (text or "").strip())
+
+
+_STARTS_ACTION = re.compile(_POLITE + r"(?:open|opening|launch|start|go\s+to|switch\s+to|play|search|look\s+up)\b", re.I)
+
+
+def starts_like_an_action(text: str) -> bool:
+    """Does it begin the way an action does ("Open Outlook. Write a draft.")? Then what follows is part of the
+    same request, and the whole of it is read for its intent before any rule calls it text to write."""
+    return bool(_STARTS_ACTION.match((text or "").strip()))
+
+
+def from_intent(data: dict, text: str) -> Launch | None:
+    """The launch an AI's reading of an instruction asks for (see prompts.launcher.INTENT_PROMPT), or None.
+    Nothing is taken on trust: an app is a short name, a site is a plain web address, a search goes to a
+    search page Parrot knows, an email is a draft and a calendar entry a file the user confirms."""
+    def word(key: str, limit: int = 200) -> str:
+        return " ".join(str(data.get(key) or "").split())[:limit].strip(" .\"“”")
+    do = str(data.get("do") or "").strip().lower()
+    if do == "open_app":
+        app = word("app", 60)
+        if app and len(app.split()) <= 4 and not _NOT_APP.match(app):
+            return Launch("app", app)
+    elif do == "open_site":
+        url = word("url")
+        url = url if re.match(r"https?://", url, re.I) else "https://" + url
+        if re.fullmatch(r"https?://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(/[^\s\"<>]*)?", url):
+            return Launch("url", url)
+    elif do == "search":
+        query, site = word("query"), word("site", 30).lower()
+        if query and not _POINTS_AT_TEXT.match(query):
+            return Launch("search", query, {"url": _SEARCH_SITES.get(site, _SEARCH_SITES["google"]).format(
+                urllib.parse.quote_plus(query))})
+    elif do == "email":
+        return Launch("email", word("to", 120), {"request": text, "app": word("app", 60)})
+    elif do == "event":
+        return Launch("event", text)
+    return None
+
+
 def parse(text: str) -> Launch | None:
-    t = (text or "").strip()
+    t = tidy(text)
     if not t or len(t.split()) > 40:
         return None
     m = _RE_EVENT.match(t)
@@ -90,8 +133,9 @@ def parse(text: str) -> Launch | None:
         return Launch("event", t)
     m = _RE_EMAIL.match(t)
     if m and len(m.group("rest").split()) >= 1 and not _NO_RECIPIENT.match(m.group("rest").strip()):
-        return Launch("email", m.group("rest").strip(), {"request": t})
-    m = _RE_URL.match(t)
+        return Launch("email", m.group("rest").strip(), {"request": (text or "").strip()})
+    whole = (text or "").strip()            # "Open Outlook. Write a draft." is two things, not an app of that name
+    m = _RE_URL.match(whole)
     if m:
         url = m.group("url")
         return Launch("url", url if re.match(r"https?://", url, re.I) else "https://" + url)
@@ -108,8 +152,9 @@ def parse(text: str) -> Launch | None:
     if m and not _POINTS_AT_TEXT.match(m.group("q").strip()):
         q = m.group("q").strip()
         return Launch("search", q, {"url": _SEARCH_SITES["google"].format(urllib.parse.quote_plus(q))})
-    m = _RE_OPEN.match(t)
-    if m and not _NOT_APP.match(m.group("app")) and len(m.group("app").split()) <= 4:
+    m = _RE_OPEN.match(whole)
+    if m and not _NOT_APP.match(m.group("app")) and len(m.group("app").split()) <= 4 \
+            and not re.search(r"[.!?,]\s", m.group("app")):
         return Launch("app", m.group("app").strip().rstrip("."))
     return None
 

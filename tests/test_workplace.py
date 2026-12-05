@@ -122,7 +122,7 @@ def test_answer_card_insert_is_checked_against_the_target_app(ctrl, monkeypatch)
 
 def test_command_prompt_carries_the_rule(ctrl, monkeypatch):
     systems = []
-    monkeypatch.setattr(commands, "classify_command", lambda *a, **k: "write")
+    monkeypatch.setattr(commands, "heuristic_classify", lambda *a, **k: "write")
     monkeypatch.setattr(ctrl.router, "chat", lambda job, system, user, **k: systems.append(system) or "Hello team, thank you!")
     ctrl._run_command("reply to him that the build failed", None, JIRA, 1.0, time.perf_counter())
     assert "WORKPLACE TONE" in systems[-1]

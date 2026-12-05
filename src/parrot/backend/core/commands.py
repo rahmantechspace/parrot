@@ -11,14 +11,16 @@ import logging
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
+from parrot import logs
 from parrot.apps import EMPTY, AppContext, is_chat
 from parrot.backend.ai import COMMAND, POLISH, AIError
 from parrot.backend.core import actions, cleanup, dictionary, lang, launcher, quick, workplace
 from parrot.backend.core.answers import Answers
 from parrot.backend.core.assistant import (
     RETRY_INSTRUCTION,
-    classify_command,
+    heuristic_classify,
     is_retry,
     revision_request,
 )
@@ -27,13 +29,15 @@ from parrot.backend.integrations import sheets
 from parrot.backend.platform.base import squash
 from parrot.backend.prompts.answers import SUMMARY_SYSTEM
 from parrot.backend.prompts.commands import REMEMBER_PROMPT, REWRITE_SYSTEM, command_prompt
-from parrot.backend.prompts.launcher import EMAIL_PROMPT
+from parrot.backend.prompts.launcher import EMAIL_PROMPT, INTENT_PROMPT
 from parrot.backend.vision import screen
 from parrot.logs import said
 
 log = logging.getLogger(__name__)
 
 REVISE_ASKED_WITHIN_S = 600    # "change it" after "Hey Parrot" or the command shortcut: the last text, this long
+INTENT_WAIT_S = 5.0                 # how long an instruction waits to have its intent read
+_intent_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="intent")
 
 
 class Commands(Answers):
@@ -92,8 +96,20 @@ class Commands(Answers):
             if is_retry(instruction):
                 instruction = RETRY_INSTRUCTION
         else:
-            kind = classify_command(instruction, bool(selected.strip()), target.describe(),
-                                    ai=AssistantAI(self.router), model="auto")
+            has_text = bool(selected.strip())
+            label = None if (launcher.starts_like_an_action(instruction) and not has_text and not in_reach) \
+                else heuristic_classify(instruction, has_text, target.describe())
+            if not label:                        # the rules cannot tell: ask what is meant
+                launch, label = self._intent(instruction, has_text, bool(in_reach), target)
+                if launch is not None:
+                    if self._launch(launch, instruction, target, spoken_s, released):
+                        return
+                    if launch.kind == "app":     # it was asked to open something: say so, do not type the request
+                        self.ui.show("error", f"I couldn't find an app called {launch.target}", "Say its name as "
+                                     "it appears on your computer", duration=4)
+                        self._cue("error")
+                        return
+            kind = label
             if kind != "sheet" and sheets.is_spreadsheet(target) and sheets.looks_like_request(instruction):
                 kind = "sheet"
         log.info("command %s -> %s (selection %d chars)", said(instruction), kind, len(selected))
@@ -152,6 +168,37 @@ class Commands(Answers):
             self._cue("done")
             self.ui.celebrate("done")
 
+    def _intent(self, instruction: str, has_selection: bool, about_earlier: bool, target: AppContext) -> tuple:
+        """What an instruction asks for when neither the fixed phrases nor the rules can tell, read by the
+        quick model: (something to launch or None, "edit" | "write" | "answer" | "sheet").
+
+        "Open Outlook and send an email to Priya saying ...", "YouTube Tata EV cars" and "open YouTube, search
+        for ..." were typed or answered as text (seen live on 5 Dec): only fixed phrases started an action.
+        With text selected, or right after Parrot wrote something, the instruction is about that text and
+        nothing is launched."""
+        fallback = "edit" if has_selection else "write"
+        user = (f"App in front: {target.label or 'unknown'}\nText selected: {'yes' if has_selection else 'no'}\n"
+                f"Said: {instruction.strip()[:600]}")
+        try:                                     # never waited on for long: a slow answer means "as before"
+            asked = _intent_pool.submit(logs.carry(self.router.chat_json), POLISH, INTENT_PROMPT, user, INTENT_WAIT_S)
+            data = asked.result(timeout=INTENT_WAIT_S + 0.5)
+        except (AIError, TimeoutError) as e:
+            log.info("intent: no answer (%s), using %s", type(e).__name__, fallback)
+            return None, fallback
+        do = str(data.get("do") or "").strip().lower()
+        if not has_selection and not about_earlier:
+            launch = launcher.from_intent(data, instruction)
+            if launch is not None:
+                log.info("intent: %s", launch.kind)
+                return launch, fallback
+        kind = do if do in ("edit", "write", "answer", "sheet") else fallback
+        if kind == "sheet" and not sheets.is_spreadsheet(target):
+            kind = fallback
+        if kind == "edit" and not has_selection:
+            kind = "write"
+        log.info("intent: %s", kind)
+        return None, kind
+
     def _launch(self, launch: launcher.Launch, instruction: str, target, spoken_s, released) -> bool:
         """Open apps / sites / searches, draft emails, add events. False = not handled (route normally)."""
         p = self.platform
@@ -168,8 +215,11 @@ class Commands(Answers):
             data = self.router.chat_json(COMMAND, system, instruction, timeout=45)
             if not data.get("body"):
                 return False
-            p.open_url(launcher.mailto(str(data.get("to") or ""), cleanup.no_dashes(str(data.get("subject") or "")),
-                                       cleanup.no_dashes(str(data["body"]))))
+            draft = launcher.mailto(str(data.get("to") or ""), cleanup.no_dashes(str(data.get("subject") or "")),
+                                    cleanup.no_dashes(str(data["body"])))
+            named = launch.extra.get("app") or ""            # "open Outlook and email ...": that app, not the default
+            if not (named and p.open_url_in(named, draft)):
+                p.open_url(draft)
         elif launch.kind == "event":
             self.ui.show("working", "Adding to your calendar…", f"“{instruction[:60]}”")
             data = self.router.chat_json(COMMAND, launcher.event_prompt(), instruction, timeout=30)

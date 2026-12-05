@@ -318,7 +318,9 @@ class WindowsPlatform(Platform):
             os.startfile("ms-settings:privacy-microphone")
 
     def mouse_down_anywhere(self) -> bool:
-        return any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in (0x01, 0x02, 0x04))
+        # 0x8000: down now. 0x0001: went down since this was last asked, so a click shorter than the time
+        # between two looks is not missed
+        return any(user32.GetAsyncKeyState(vk) & 0x8001 for vk in (0x01, 0x02, 0x04))
 
     def make_floating(self, widget, interactive=True, level="floating"):
         """WS_EX_NOACTIVATE + tool window: never takes focus, not in Alt+Tab or the taskbar."""
