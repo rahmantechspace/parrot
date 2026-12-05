@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parrot privacy</title>
+<meta name="description" content="What Parrot keeps on your computer, what it sends to the AI provider you choose, and what it sends to its makers: nothing.">
+<link rel="canonical" href="https://heyparrot.app/privacy.html">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png">
+<link rel="stylesheet" href="assets/styles.css">
+<script>
+  try { var t = localStorage.getItem("parrot-theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) {}
+</script>
+</head>
+<body>
+<header class="nav">
+  <a class="brand" href="./" aria-label="Parrot, home">
+    <img src="assets/img/favicon-32.png" width="28" height="28" alt="">
+    <span>Parrot</span>
+  </a>
+  <div class="nav-end">
+    <button class="theme" id="theme" type="button" aria-label="Switch between light and dark">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z" fill="currentColor"/></svg>
+    </button>
+    <a class="btn btn-small" href="./#download">Download</a>
+  </div>
+</header>
+
+<main class="doc">
+  <h1>Privacy</h1>
+  <p class="lede">Parrot is an app on your computer. It has no server of its own, no account and no analytics. This page says what it keeps, what it sends, and to whom. It describes Parrot 2.0 and was last updated on 5 December 2026.</p>
+
+  <h2>The short version</h2>
+  <ul>
+    <li><strong>We receive nothing.</strong> The people who make Parrot never see your voice, your text, your keys or how you use the app.</li>
+    <li><strong>You choose the AI provider.</strong> What you dictate goes to that provider, with your own key, under their terms.</li>
+    <li><strong>Everything else stays on your computer</strong> and you can delete it.</li>
+  </ul>
+
+  <h2>What stays on your computer</h2>
+  <div class="table-wrap">
+  <table>
+    <tr><th>What</th><th>Where and for how long</th></tr>
+    <tr><td>API keys</td><td>In the system keychain in signed releases; otherwise in a file only your account can read. Kept until you remove them.</td></tr>
+    <tr><td>History</td><td>The text Parrot typed or answered, in a small database in your user folder. Text only, never audio. Deleted automatically after three months unless you choose another period, and you can clear it at any time on the Privacy page of the app. Cleared text is removed from the file, not just hidden.</td></tr>
+    <tr><td>Dictionary, snippets, styles, settings</td><td>Files in your user folder, until you change or delete them.</td></tr>
+    <tr><td>The log</td><td>Records what happened and how long it took. What you say and what is typed are written as sizes, such as “7 words”, never as text. It is kept small and old parts are dropped.</td></tr>
+    <tr><td>“Hey Parrot”</td><td>The wake word is recognised on your computer. While it is switched on the microphone is open, and nothing is sent anywhere until the words have been heard.</td></tr>
+  </table>
+  </div>
+
+  <h2>What goes to the AI provider you chose</h2>
+  <ul>
+    <li><strong>Audio of a dictation</strong>, so that it can be turned into text. The microphone is open only while you dictate, or while “Hey Parrot” is on.</li>
+    <li><strong>The transcript</strong>, when it needs cleaning up, together with the instructions for how to write it and the words in your personal dictionary.</li>
+    <li><strong>Selected text</strong>, when you give an instruction about it.</li>
+    <li><strong>Nearby text on screen</strong>, when you ask for a reply in a mail or chat app and have left “context-aware replies” on, so the reply fits the conversation.</li>
+    <li><strong>A picture of the window in front</strong>, only when you ask a question about your screen and have switched that feature on.</li>
+    <li><strong>Text to be read aloud</strong>, if you chose a cloud voice.</li>
+  </ul>
+  <p>Each provider handles this under its own privacy terms, which you accepted when you created your key. If you run the writing step on your own computer with Ollama or LM Studio, that part does not leave it.</p>
+
+  <h2>What goes to us</h2>
+  <p><strong>Nothing.</strong> Parrot has no usage tracking and no crash reporting. There is nothing to opt out of.</p>
+
+  <h2>The other connections Parrot makes</h2>
+  <ul>
+    <li><strong>GitHub, once a day,</strong> to see whether a new version exists. This is an ordinary web request for a public page; it can be switched off in the app.</li>
+    <li><strong>Things you ask for:</strong> “search YouTube for…” opens that site in your browser, “email Priya…” opens a draft in your mail app.</li>
+    <li><strong>“Report a problem”</strong> opens a new issue on GitHub in your browser with the end of the log filled in. Your home folder name and anything that looks like a key are removed first, and nothing is sent until you press submit there yourself.</li>
+  </ul>
+
+  <h2>Permissions it asks for</h2>
+  <ul>
+    <li><strong>Microphone,</strong> to hear you.</li>
+    <li><strong>Accessibility</strong> on macOS, to put text at your cursor and to read the text you have selected when you give an instruction about it.</li>
+    <li><strong>Screen Recording</strong> on macOS, only if you switch on questions about your screen.</li>
+  </ul>
+
+  <h2>This website</h2>
+  <p>This site sets no cookies and loads nothing from other companies: no analytics, no fonts from elsewhere, no embedded media. The only thing it remembers is your choice of light or dark, and that stays in your browser. The company that hosts the site can see ordinary request logs, as with any website.</p>
+
+  <h2>Check for yourself</h2>
+  <p>Parrot is open source. Everything on this page can be verified in <a href="https://github.com/rahmantechspace/parrot">the code</a>, and questions are welcome as <a href="https://github.com/rahmantechspace/parrot/issues">an issue on GitHub</a>.</p>
+</main>
+
+<footer class="foot">
+  <div class="foot-brand"><img src="assets/img/favicon-32.png" width="24" height="24" alt=""><span>Parrot</span></div>
+  <nav class="foot-links" aria-label="More">
+    <a href="./">Home</a>
+    <a href="https://github.com/rahmantechspace/parrot">Source code</a>
+    <a href="https://github.com/rahmantechspace/parrot/blob/main/LICENSE">Licence</a>
+  </nav>
+</footer>
+<script src="assets/app.js" defer></script>
+</body>
+</html>
