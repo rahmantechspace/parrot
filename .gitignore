@@ -16,3 +16,6 @@ dist/
 packaging/build/
 packaging/dist/
 dev/
+
+# earlier drafts of the website, kept on disk only; the site is website/
+website-v*/
