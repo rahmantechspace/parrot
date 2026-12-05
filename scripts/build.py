@@ -5,8 +5,9 @@
     python scripts/build.py --skip-tests
 
 Signing (optional, picked up from the environment):
-    macOS    APPLE_SIGN_IDENTITY="Developer ID Application: …"  (+ APPLE_ID / APPLE_TEAM_ID /
-             APPLE_APP_PASSWORD to notarize). Without it, a local "Parrot Developer" certificate is used when
+    macOS    APPLE_SIGN_IDENTITY="Developer ID Application: …"  + APPLE_NOTARY_PROFILE=<name> to notarize, where
+             the name is a login saved once with `xcrun notarytool store-credentials <name>` (or, in CI,
+             APPLE_ID / APPLE_TEAM_ID / APPLE_APP_PASSWORD). Without the identity, a local "Parrot Developer" certificate is used when
              one exists (scripts/macos_signing_cert.sh makes it): same Gatekeeper step as ad-hoc, but macOS keeps
              the app's permissions across rebuilds. Ad-hoc only as the last resort.
     Windows  WINDOWS_CERT_PATH + WINDOWS_CERT_PASSWORD (signtool)
@@ -71,10 +72,22 @@ def macos_package():
         dmg.unlink()
     run(["hdiutil", "create", "-volname", "Parrot", "-srcfolder", stage, "-ov", "-format", "UDZO", dmg])
     shutil.rmtree(stage, ignore_errors=True)
-    if ident and os.environ.get("APPLE_ID"):
-        run(["xcrun", "notarytool", "submit", dmg, "--apple-id", os.environ["APPLE_ID"],
-             "--team-id", os.environ["APPLE_TEAM_ID"], "--password", os.environ["APPLE_APP_PASSWORD"], "--wait"])
+    # Notarising needs a "Developer ID Application" identity (the local "Parrot Developer" one and an "Apple
+    # Development" one are refused by Apple). The login comes from a keychain profile, so no password is ever
+    # in the environment or a file; the three variables are kept for the release workflow, where they are
+    # GitHub secrets.
+    developer_id = bool(ident and ident.startswith("Developer ID Application"))
+    profile = os.environ.get("APPLE_NOTARY_PROFILE")
+    if developer_id and (profile or os.environ.get("APPLE_ID")):
+        run(["codesign", "--force", "--timestamp", "--sign", ident, dmg])
+        login = ["--keychain-profile", profile] if profile else [
+            "--apple-id", os.environ["APPLE_ID"], "--team-id", os.environ["APPLE_TEAM_ID"],
+            "--password", os.environ["APPLE_APP_PASSWORD"]]
+        run(["xcrun", "notarytool", "submit", dmg, *login, "--wait"])
         run(["xcrun", "stapler", "staple", dmg])
+        run(["spctl", "--assess", "--type", "open", "--context", "context:primary-signature", "--verbose", dmg])
+    elif profile or os.environ.get("APPLE_ID"):
+        print("not notarised: APPLE_SIGN_IDENTITY must be a \"Developer ID Application: ...\" certificate")
     print("built", dmg)
 
 
