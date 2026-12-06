@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 from parrot.backend.core import launcher
 
 
@@ -43,7 +45,7 @@ def test_the_models_event_cannot_break_the_calendar_file():
 def test_a_pause_in_the_middle_of_an_instruction_does_not_end_up_in_the_search():
     assert launcher.parse("Search YouTube for. Sir, dove.").target == "Sir, dove"
     r = launcher.parse("Search YouTube. For OpenAI.")
-    assert r.kind == "search" and r.target == "OpenAI" and "youtube.com" in r.extra["url"]
+    assert r.kind == "search" and r.target == "OpenAI" and urlsplit(r.extra["url"]).hostname == "www.youtube.com"
     assert launcher.parse("Open youtube.com").target == "https://youtube.com"
     assert launcher.parse("Open Outlook.").target == "Outlook"
     assert launcher.parse("Open Outlook. Write a draft.") is None          # two things: read for its intent
@@ -56,7 +58,7 @@ def test_what_the_ai_reads_is_turned_into_a_launch_only_when_it_is_safe():
     f = launcher.from_intent
     s = f({"do": "search", "site": "YouTube", "query": "Tata EV cars"}, "YouTube. Tata EV cars.")
     assert s.kind == "search" and s.extra["url"] == "https://www.youtube.com/results?search_query=Tata+EV+cars"
-    assert "google.com" in f({"do": "search", "site": "some site", "query": "parrots"}, "x").extra["url"]
+    assert urlsplit(f({"do": "search", "site": "some site", "query": "parrots"}, "x").extra["url"]).hostname == "www.google.com"
     assert f({"do": "search", "query": ""}, "x") is None and f({"do": "search", "query": "this"}, "x") is None
     assert f({"do": "open_app", "app": "Mail."}, "Opening mail.").target == "Mail"
     assert f({"do": "open_app", "app": "the very long name of some app here"}, "x") is None
