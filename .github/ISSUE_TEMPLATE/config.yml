@@ -1,0 +1,6 @@
+# A blank issue stays possible: the app's "Report a problem" button opens one that is already filled in.
+blank_issues_enabled: true
+contact_links:
+  - name: A security problem
+    url: https://github.com/rahmantechspace/parrot/security/advisories/new
+    about: Please report it privately here, not in a public issue.

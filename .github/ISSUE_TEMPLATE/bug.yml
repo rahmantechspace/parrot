@@ -1,0 +1,63 @@
+name: Something is not working
+description: Parrot did the wrong thing, did nothing, or stopped.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The quickest way to report a problem is from the app: **About → Report a problem** fills in the version,
+        your system and the end of the log for you. Use this form when the app will not open or you are not at
+        that computer. For a security problem, please use the private report instead (see the links on the
+        previous page).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what Parrot did instead.
+      placeholder: "I dictated two sentences into Mail. Parrot typed the first one and then nothing."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be seen again?
+      description: The steps, one per line. Say so if it happened only once.
+      placeholder: |
+        1. Open Mail and start a new message
+        2. Press Control + Shift + Space and say two sentences
+        3. Pause
+  - type: input
+    id: version
+    attributes:
+      label: Parrot version
+      description: About page, or the name of the file you downloaded.
+      placeholder: "2.0.0"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Computer and system
+      placeholder: "MacBook Air M2, macOS 15.4"
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: The app you were typing into
+      placeholder: "Mail, Chrome (Gmail), Slack, Word..."
+  - type: input
+    id: provider
+    attributes:
+      label: AI provider
+      description: The one chosen in Parrot's settings. Never paste a key.
+      placeholder: "OpenAI, Google Gemini, Grok, offline..."
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        The last lines of the log from the time of the problem. On a Mac the file is
+        `~/Library/Application Support/Parrot/logs/parrot.log`. The log holds no dictated text, but look it over
+        before you paste it: this page is public.
+      render: text

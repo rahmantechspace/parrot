@@ -10,7 +10,7 @@ Qt UI.
 **2.0.0 is the first public release, for macOS only (6 Dec 2026).** The Mac app is signed with a Developer ID,
 notarised by Apple and was walked through by hand from the installer; 1,093 automated tests pass (4 of them
 are skipped on a Mac). Windows is the same code but has never run on a real PC, so it is not released. GitHub
-Actions (CI and releases) are started by hand. What is still open is tracked in [`CHECKLIST.md`](CHECKLIST.md).
+CI runs on every pull request and every push to `main`; release builds are started by hand. What is still open is tracked in [`CHECKLIST.md`](CHECKLIST.md).
 
 **Latest (5 and 6 Dec), on the `restructure` branch:**
 - **Release build:** `dist/Parrot-2.0.0.dmg`, built on 5 Dec from the final code, signed, notarised and
@@ -170,7 +170,8 @@ cd parrot
 ### Ship
 - [x] 1,093 tests (logic, controller on fakes, UI offscreen in light + dark)
 - [x] PyInstaller builds: `Parrot.app` (147 MB) + `.dmg` (74 MB) verified locally; Windows installer (Inno Setup)
-- [x] GitHub Actions: CI on macOS + Windows and release builds, both started by hand only (no automatic runs)
+- [x] GitHub Actions: CI on macOS + Windows for every pull request and push to `main` (since 6 Dec, when the
+      repository became public); release builds are started by hand
 - [x] macOS code signing and notarisation (5 Dec): Developer ID, notarised and stapled DMG, built on the
       development Mac. The release workflow has no signing secrets, so the DMG is uploaded by hand
 - [ ] Windows code signing (SignPath, needs the public repository)
@@ -185,7 +186,7 @@ cd parrot
   (one measured sentence), and three voices (fable, nova, onyx) became their closest new ones.
 - macOS @mentions depend on how Teams/Outlook expose their people picker to Accessibility: **beta** until tested.
 - The Windows installer is not signed: Windows SmartScreen would warn on first launch.
-- Windows has never been run on a real PC, and CI is manual-only: the Windows backend is untested code. This
+- Windows has never been run on a real PC, only on CI: the Windows backend is untested on real hardware. This
   is why 2.0.0 is released for macOS only.
 - No Mac without Parrot on it has run the installer yet: the first-run guide and the permission prompts were
   last seen in the dev app, not in the notarised build.

@@ -1,0 +1,21 @@
+name: An idea
+description: Something Parrot should do, or do differently.
+labels: ["idea"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: The situation, in your own words. An example of what you would say and what should come out helps most.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What does Parrot do today?
+      description: What happens now when you try, or how you get around it.
+  - type: input
+    id: system
+    attributes:
+      label: Computer and system
+      placeholder: "MacBook Air M2, macOS 15.4"

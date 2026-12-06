@@ -1,9 +1,12 @@
 name: CI
 
-# While the repository is private, Actions minutes are limited (and macOS counts ten times): runs start by hand
-# only, from Actions > CI > Run workflow. The suite runs on the development Mac before every commit; run this
-# when Windows needs checking. When the repository is public again, add `push` and `pull_request` triggers back.
+# Runs by itself on every pull request and on every push to main; the rule that guards main
+# (.github/rulesets/) lets a pull request in only when both jobs have passed. It can also be started by hand,
+# from Actions > CI > Run workflow.
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 concurrency:
