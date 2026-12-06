@@ -109,3 +109,7 @@ Designed and built with ♥ by Rahman, from the first sketch of the parrot to th
 Apache License 2.0, © 2026 Rahman. Free to use, change and share, including commercially; see `LICENSE`.
 The "Hey Parrot" wake-word front end uses openWakeWord feature models (Apache-2.0); see
 `src/parrot/assets/wake/NOTICE.txt`. Icon shapes follow the Lucide icon set (ISC); see `NOTICE`.
+
+If you pass Parrot on, changed or not, the license asks you to keep `LICENSE` and `NOTICE` with it, so the
+credit travels with the code. The name "Parrot" and the parrot artwork are not part of that grant: please
+give a changed version its own name and its own bird.
