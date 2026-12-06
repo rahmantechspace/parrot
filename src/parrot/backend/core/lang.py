@@ -90,7 +90,7 @@ _SCRIPT_RANGES = (
     ("Malayalam", re.compile(r"[\u0d00-\u0d7f]")),
     ("Cyrillic", re.compile(r"[Ѐ-ӿ]")),
     ("Arabic", re.compile(r"[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]")),
-    ("Latin", re.compile(r"[A-Za-zÀ-ɏȘ-ț]")),
+    ("Latin", re.compile(r"[A-Za-zÀ-ɏ]")),
 )
 # One CJK character carries about as much as a short word; weigh it up against Latin letters.
 _WEIGHT = {"Han": 3.0, "Kana": 3.0, "Hangul": 2.0}
