@@ -1,4 +1,6 @@
 """The rules for shortcuts a user may pick."""
+import sys
+
 import pytest
 
 from parrot.backend.platform.hotkeys import HotkeyError, check_user_shortcut
@@ -28,6 +30,7 @@ def test_shortcuts_the_system_keeps_are_refused():
     check_user_shortcut("alt+space", "darwin", mac_taken=lambda mods, key: None)
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="a Mac's settings: Windows refuses the Alt shortcuts in them")
 def test_old_mac_default_shortcuts_move_and_chosen_ones_stay(tmp_path, monkeypatch):
     """Option+Space opens ChatGPT's quick window, so it is no longer Parrot's default on the Mac."""
     from parrot import config

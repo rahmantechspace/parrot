@@ -11,6 +11,11 @@ Newest first. One line per finished piece of work, with its commit; what is stil
 
 | Date | Done | Commit |
 |---|---|---|
+| 6 Dec | heyparrot.app shows the whole website; the download from it is the notarised DMG | `parrot-website` `0a7ba63` |
+| 6 Dec | Update check against the real release: 2.0.0 says "latest", an older version is offered 2.0.0 | (release) |
+| 6 Dec | `v2.0.0` tagged and published with `Parrot-2.0.0.dmg`; the download has the same SHA-256 as the build | `fc8ac5b` |
+| 6 Dec | Repository public; secret scanning, push protection, private vulnerability reporting and CodeQL on; CI on pull requests and on `main` | `fc8ac5b` |
+| 6 Dec | Forms for a problem and an idea (`.github/ISSUE_TEMPLATE/`) | `fc8ac5b` |
 | 6 Dec | Decided: 2.0.0 is released for macOS only, Windows follows (`DECISIONS.md`) | (this commit) |
 | 6 Dec | Notarised DMG installed into `/Applications` as a download, accepted by Gatekeeper, walked through by Rahman | (build of 5 Dec) |
 | 5 Dec | macOS build signed with the Developer ID, notarised and stapled: `Parrot-2.0.0.dmg` | `efbd4a9` |
@@ -272,13 +277,15 @@ added to `catalog.RETIRED`, not from the day it stops (decided 2 Dec).
 - [x] macOS signing and notarisation (5 Dec): Developer ID, notarised, stapled
 - [ ] Windows signing (SignPath, needs the public repo)
 - [ ] GitHub account: two-factor sign-in on, SSH key added as a signing key
-- [ ] Repository public: add `push` / `pull_request` back to `ci.yml`; re-check secret scanning, push
-      protection, CodeQL and private vulnerability reporting; apply the `protect-main` rule (the file and the
-      steps are in `.github/rulesets/`; a free private repository cannot have branch rules, checked 5 Dec).
-      Until then `main` is guarded by habit only: no direct commits, no force-push
+- [x] Repository public (6 Dec): `push` (to `main`) and `pull_request` are back in `ci.yml`; secret scanning,
+      push protection, CodeQL and private vulnerability reporting are on
+- [ ] The `protect-main` rule applied (the file and the steps are in `.github/rulesets/`), once both test
+      jobs pass on `main`. The first automatic run on 6 Dec failed three tests on Windows: one fault in the
+      app (see `CHANGELOG.md`, Unreleased) and two tests that assumed a Mac
 - [x] History scanned before going public (5 Dec): no real key in any of 1,255 objects on any branch, no
       sensitive file ever committed, commits carry the GitHub no-reply address
-- [ ] Update check seen working against a real published release
+- [x] Update check seen working against a real published release (6 Dec, with the app's own code: 2.0.0 is
+      "the latest version", 1.9.0 is offered 2.0.0 and its page). Not yet clicked in the app's About page
 - [ ] @mentions in Outlook and Teams on macOS, and always-on "Hey Parrot", seen live
 
 ## 9. Pre-launch audit, 4 Dec 2026

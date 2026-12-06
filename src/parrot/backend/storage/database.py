@@ -21,12 +21,16 @@ def connect(path: Path | str, migrations: list[str]) -> sqlite3.Connection:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA journal_mode=WAL")           # readers never wait for the writer
-    db.execute("PRAGMA synchronous=NORMAL")
-    db.execute("PRAGMA secure_delete=ON")           # a deleted row is overwritten, not just marked free
-    done = db.execute("PRAGMA user_version").fetchone()[0]
-    for number, script in enumerate(migrations[done:], start=done + 1):
-        db.executescript(f"BEGIN;\n{script}\nPRAGMA user_version = {number};\nCOMMIT;")
-        log.info("database %s: step %d of %d applied", path.name, number, len(migrations))
+    try:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA journal_mode=WAL")           # readers never wait for the writer
+        db.execute("PRAGMA synchronous=NORMAL")
+        db.execute("PRAGMA secure_delete=ON")           # a deleted row is overwritten, not just marked free
+        done = db.execute("PRAGMA user_version").fetchone()[0]
+        for number, script in enumerate(migrations[done:], start=done + 1):
+            db.executescript(f"BEGIN;\n{script}\nPRAGMA user_version = {number};\nCOMMIT;")
+            log.info("database %s: step %d of %d applied", path.name, number, len(migrations))
+    except BaseException:
+        db.close()                # Windows will not let a file be put aside while it is still open
+        raise
     return db

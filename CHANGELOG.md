@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Windows: a damaged history file no longer stops Parrot from starting.** The file is put aside as
+  `history.db.broken`, but the failed attempt to open it had left it open, and Windows does not move an open
+  file. Found by the first automatic test run on Windows, 6 Dec. macOS was not affected.
+
 ## 2.0.0 (6 Dec 2026)
 
 Parrot rebuilt as a vendor-neutral, cross-platform app. Released for macOS (Apple silicon, macOS 13 or
