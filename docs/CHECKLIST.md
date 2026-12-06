@@ -3,7 +3,7 @@
 What has to be true before Parrot is public and people depend on it. Tick a box only after seeing it work;
 "the tests pass" is not the same as "seen working". Each open item says how to check it.
 
-_Last reviewed: 4 Dec 2026 (pre-launch audit of the whole tree and its fixes, section 9)._
+_Last reviewed: 6 Dec 2026 (2.0.0 for macOS: what is done and what is still open, section 8)._
 
 ## Progress
 
@@ -11,6 +11,9 @@ Newest first. One line per finished piece of work, with its commit; what is stil
 
 | Date | Done | Commit |
 |---|---|---|
+| 6 Dec | Decided: 2.0.0 is released for macOS only, Windows follows (`DECISIONS.md`) | (this commit) |
+| 6 Dec | Notarised DMG installed into `/Applications` as a download, accepted by Gatekeeper, walked through by Rahman | (build of 5 Dec) |
+| 5 Dec | macOS build signed with the Developer ID, notarised and stapled: `Parrot-2.0.0.dmg` | `efbd4a9` |
 | 26 Nov | macOS app built from the final code and started: clean start, shortcuts registered, history database created | (build) |
 | 26 Nov | `mypy` clean on the AI layer, the pure logic, logs and history | `e8e2df8` |
 | 26 Nov | `PARROT_DEBUG` self-tests moved from `app.py` to `debug.py` | `286eae3` |
@@ -98,7 +101,7 @@ Still open from this check:
 
 ## 1. Before every commit
 
-- [ ] `.venv/bin/python -m pytest` (or plain `pytest`) passes (1,072 tests, about 40 s, no network, nothing typed or
+- [ ] `.venv/bin/python -m pytest` (or plain `pytest`) passes (1,093 tests, about 40 s, no network, nothing typed or
       spoken for real)
 - [ ] `.venv/bin/ruff check` reports nothing (whole tree: `src`, `tests`, `scripts`)
 - [ ] `.venv/bin/mypy` reports nothing
@@ -261,8 +264,13 @@ added to `catalog.RETIRED`, not from the day it stops (decided 2 Dec).
 ## 8. Release
 
 - [ ] First run of the installer on a real Windows PC (the Windows backend has only ever run in tests)
-- [ ] Release build from the workflow, installed on a clean Mac and a clean PC
-- [ ] macOS signing and notarisation (Apple Developer ID); Windows signing (SignPath, needs the public repo)
+- [x] Release build installed on a Mac (6 Dec): the notarised DMG of 5 Dec, marked as downloaded, copied to
+      `/Applications`, accepted by Gatekeeper ("Notarized Developer ID"), started and walked through by Rahman.
+      It was built on the development Mac, not by the workflow: the workflow has no signing secrets
+- [ ] The same on a Mac that has never had Parrot (first-run guide, Microphone and Accessibility prompts), and
+      on a clean PC
+- [x] macOS signing and notarisation (5 Dec): Developer ID, notarised, stapled
+- [ ] Windows signing (SignPath, needs the public repo)
 - [ ] GitHub account: two-factor sign-in on, SSH key added as a signing key
 - [ ] Repository public: add `push` / `pull_request` back to `ci.yml`; re-check secret scanning, push
       protection, CodeQL and private vulnerability reporting; apply the `protect-main` rule (the file and the
@@ -294,8 +302,8 @@ the release setup was checked by hand. What was found and fixed is in `CHANGELOG
       Read-aloud with the OpenAI voice. Always-on "Hey Parrot": woke, took the question, answered and read the
       answer aloud. In Chrome (a web compose box): dictation, "change it", "make it shorter", all in place.
 - [ ] **Not in that walk-through:** screen questions (Parrot Dev's Screen Recording permission was not active),
-      Mail, Outlook, Word, Slack and Teams (@mentions), Excel, the launchers, the built `dist/Parrot.app` (only
-      the dev app was driven), and the other languages. "Change it" is unverified in those apps.
+      Mail, Outlook, Word, Slack and Teams (@mentions), Excel, the launchers, and the other languages. "Change
+      it" is unverified in those apps. The built app was driven on 6 Dec (section 8).
 - [ ] **Windows fixes seen on a real PC:** the clipboard keeping pictures and files
       (`windows/input.py: save_clipboard`), no Ctrl+C in terminals, pasted text kept out of Win+V history, the
       built-in voice reading text that starts with "<". One test runs on Windows CI; none has run on a PC.
@@ -313,7 +321,8 @@ the release setup was checked by hand. What was found and fixed is in `CHANGELOG
 - [ ] Tidy-up not done: `CaretInfo` and `GUITHREADINFO` are each defined twice in `platform/windows/`;
       `chunk_text` / `split_chunks` are near copies; `speech_text.py` and `audio_codec.py` hold each other's
       subjects; `_process_inner` and `_run_command` are long.
-- [ ] Still open from section 8: signing and notarisation, the first run on a Windows PC, CI on push, a first
-      published release (the update check has nothing to find until then), merging `restructure` into `main`,
-      five Dependabot pull requests from October.
+- [ ] Still open from section 8 on 6 Dec: the first run on a Windows PC and Windows signing, a Mac that has
+      never had Parrot, the repository public with CI on push, a first published release (the update check
+      has nothing to find until then), merging `restructure` into `main`, five Dependabot pull requests from
+      October.
 

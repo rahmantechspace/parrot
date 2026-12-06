@@ -1,17 +1,29 @@
 # Parrot 2.0 — Status
 
-_Last updated: 4 Dec 2026_
+_Last updated: 6 Dec 2026_
 
 Parrot 2.0 is a **vendor-neutral, cross-platform** voice dictation app for **Windows and macOS**, with a premium
 Qt UI.
 
 ## Where we are
 
-**Phase 5 of 5: hardening and shipping (~88% of the whole build).** The app builds, installs and runs on macOS;
-1,093 automated tests pass. GitHub Actions (CI and releases) are started by hand. What is left before a public
-release is tracked in [`CHECKLIST.md`](CHECKLIST.md).
+**2.0.0 is the first public release, for macOS only (6 Dec 2026).** The Mac app is signed with a Developer ID,
+notarised by Apple and was walked through by hand from the installer; 1,093 automated tests pass (4 of them
+are skipped on a Mac). Windows is the same code but has never run on a real PC, so it is not released. GitHub
+Actions (CI and releases) are started by hand. What is still open is tracked in [`CHECKLIST.md`](CHECKLIST.md).
 
-**Latest (4 Dec), on the `restructure` branch:** a pre-launch audit of the whole tree (every source file read
+**Latest (5 and 6 Dec), on the `restructure` branch:**
+- **Release build:** `dist/Parrot-2.0.0.dmg`, built on 5 Dec from the final code, signed, notarised and
+  stapled. On 6 Dec it was marked as downloaded, installed into `/Applications` from the DMG, accepted by
+  Gatekeeper and walked through by Rahman. That Mac already had Parrot's settings, keys and permissions, so
+  the first-run guide and the permission prompts were not part of it.
+- **The app's ID is `app.heyparrot.desktop`**, from heyparrot.app, which is ours.
+- **Instructions are read for what they mean**, the parrot's menu has a close button, faster default models
+  for OpenAI and Grok, every Indian language in English letters with every provider, and a microphone that
+  does not stop no longer freezes Parrot. Details in `CHANGELOG.md`.
+- **The website** has its own repository, `parrot-website`. It says Mac now and Windows next.
+
+**4 Dec, on the `restructure` branch:** a pre-launch audit of the whole tree (every source file read
 by an independent reviewer, the release setup checked by hand) and its fixes. About 60 findings; the ones that
 would have reached users on day one are fixed and each has a test: dictation losing or misreading ordinary
 sentences, the first-run dead end, settings pages wiping unsaved edits, three privacy promises that were not
@@ -159,8 +171,10 @@ cd parrot
 - [x] 1,093 tests (logic, controller on fakes, UI offscreen in light + dark)
 - [x] PyInstaller builds: `Parrot.app` (147 MB) + `.dmg` (74 MB) verified locally; Windows installer (Inno Setup)
 - [x] GitHub Actions: CI on macOS + Windows and release builds, both started by hand only (no automatic runs)
-- [ ] Code signing / notarization (needs Apple Developer ID and a Windows certificate; hooks are ready)
-- [x] Until then: a local "Parrot Developer" certificate (`scripts/macos_signing_cert.sh`) gives builds one stable
+- [x] macOS code signing and notarisation (5 Dec): Developer ID, notarised and stapled DMG, built on the
+      development Mac. The release workflow has no signing secrets, so the DMG is uploaded by hand
+- [ ] Windows code signing (SignPath, needs the public repository)
+- [x] For development builds: a local "Parrot Developer" certificate (`scripts/macos_signing_cert.sh`) gives builds one stable
       identity, so macOS keeps Accessibility / Screen Recording / Microphone across rebuilds (ad-hoc signing lost
       them on every build: toggles showed on, app said denied)
 
@@ -170,8 +184,11 @@ cd parrot
   Seen on real requests, not yet heard in the built app. It costs about 2.4 times as much per character
   (one measured sentence), and three voices (fable, nova, onyx) became their closest new ones.
 - macOS @mentions depend on how Teams/Outlook expose their people picker to Accessibility: **beta** until tested.
-- Without signing, macOS Gatekeeper and Windows SmartScreen warn on first launch.
-- Windows has never been run on a real PC, and CI is manual-only: the Windows backend is untested code.
+- The Windows installer is not signed: Windows SmartScreen would warn on first launch.
+- Windows has never been run on a real PC, and CI is manual-only: the Windows backend is untested code. This
+  is why 2.0.0 is released for macOS only.
+- No Mac without Parrot on it has run the installer yet: the first-run guide and the permission prompts were
+  last seen in the dev app, not in the notarised build.
 - Fixed 5 Oct but not yet seen live: the email draft opening on top when Mail was closed; the Privacy page
   noticing Screen Recording without a restart; Claude clean-up on `claude-haiku-4-5` (no Anthropic key here).
 - Undecided: the single-request recognition + clean-up as an off-by-default switch, or dropped (recommended).

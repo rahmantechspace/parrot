@@ -1,10 +1,12 @@
 # Changelog
 
-## 2.0.0 (in development)
+## 2.0.0 (6 Dec 2026)
 
-Parrot rebuilt as a vendor-neutral, cross-platform app.
+Parrot rebuilt as a vendor-neutral, cross-platform app. Released for macOS (Apple silicon, macOS 13 or
+later), signed and notarised. Windows follows once the installer has been tried on real PCs.
 
-- **Windows and macOS** from one codebase (Qt). On MacBooks the parrot can live in the camera notch.
+- **Windows and macOS** from one codebase (Qt); this release is the macOS app. On MacBooks the parrot can live
+  in the camera notch.
 - **Any AI provider:** Google Gemini, OpenAI, xAI Grok, Anthropic Claude, Groq, OpenRouter, Mistral, DeepSeek,
   Azure OpenAI, Ollama, LM Studio, any OpenAI-compatible server, and offline Whisper. Keys live in the OS keychain.
   Automatic failover between providers and models.

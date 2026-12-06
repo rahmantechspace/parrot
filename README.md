@@ -1,13 +1,14 @@
 # Parrot — you talk, it types
 
-Voice dictation and assistant for **Windows and macOS** that works in every app. Press a shortcut (or say
+Voice dictation and assistant for **macOS**, with **Windows** on the way, that works in every app. Press a shortcut (or say
 **"Hey Parrot"**), speak naturally, pause — polished text appears where your cursor is, written in the style of
 the app you're in. Ask questions, edit selected text by voice, fill spreadsheets, tag colleagues, launch apps.
 
 **Bring any AI:** Google Gemini, OpenAI, xAI Grok, Anthropic Claude, Groq, OpenRouter, Mistral, DeepSeek,
 Azure OpenAI, any OpenAI-compatible server, or fully **offline** (Whisper + Ollama / LM Studio).
 
-> Status: 2.0 in active development — see [`docs/STATUS.md`](docs/STATUS.md).
+> Status: 2.0.0 is released for macOS (6 Dec 2026). The Windows app is built from the same code but has not
+> run on a real PC yet, so it is not released. See [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Highlights
 
@@ -36,7 +37,8 @@ Azure OpenAI, any OpenAI-compatible server, or fully **offline** (Whisper + Olla
 Download the latest release:
 - **macOS**: `Parrot-<version>.dmg` → drag Parrot to Applications. Needs macOS 13 or later on a Mac with
   Apple silicon (M1 or newer). On first run Parrot asks for Microphone and Accessibility (to type for you).
-- **Windows**: `Parrot-Setup-<version>.exe` (Windows 10 version 1809 or later, or Windows 11; 64-bit).
+- **Windows**: not released yet. It comes once the installer has been tried on real PCs (Windows 10 version
+  1809 or later, or Windows 11; 64-bit).
 
 The first-run guide helps you pick an AI provider and paste a key (or choose offline).
 
