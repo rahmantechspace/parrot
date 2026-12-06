@@ -42,6 +42,9 @@ Download the latest release:
 
 The first-run guide helps you pick an AI provider and paste a key (or choose offline).
 
+Something not working, or a question? In the app, **About → Report a problem**; here, an
+[issue](https://github.com/rahmantechspace/parrot/issues/new/choose); or write to hello@heyparrot.app.
+
 ## Develop
 
 ```bash

@@ -11,6 +11,7 @@ Newest first. One line per finished piece of work, with its commit; what is stil
 
 | Date | Done | Commit |
 |---|---|---|
+| 6 Dec | `protect-main` applied; both test jobs green on `main`; the one secret-scanning alert (a made-up test key) closed | `ac87415` |
 | 6 Dec | heyparrot.app shows the whole website; the download from it is the notarised DMG | `parrot-website` `0a7ba63` |
 | 6 Dec | Update check against the real release: 2.0.0 says "latest", an older version is offered 2.0.0 | (release) |
 | 6 Dec | `v2.0.0` tagged and published with `Parrot-2.0.0.dmg`; the download has the same SHA-256 as the build | `fc8ac5b` |
@@ -279,9 +280,11 @@ added to `catalog.RETIRED`, not from the day it stops (decided 2 Dec).
 - [ ] GitHub account: two-factor sign-in on, SSH key added as a signing key
 - [x] Repository public (6 Dec): `push` (to `main`) and `pull_request` are back in `ci.yml`; secret scanning,
       push protection, CodeQL and private vulnerability reporting are on
-- [ ] The `protect-main` rule applied (the file and the steps are in `.github/rulesets/`), once both test
-      jobs pass on `main`. The first automatic run on 6 Dec failed three tests on Windows: one fault in the
-      app (see `CHANGELOG.md`, Unreleased) and two tests that assumed a Mac
+- [x] The `protect-main` rule applied (6 Dec, ruleset 24843624; the file and the steps are in
+      `.github/rulesets/`): `main` takes a change only through a pull request with both test jobs green.
+      Before that the first automatic run failed three tests on Windows, one fault in the app (see
+      `CHANGELOG.md`, Unreleased) and two tests that assumed a Mac, and GitHub no longer offered the
+      `macos-14` runner. All fixed; both jobs passed on `ac87415`
 - [x] History scanned before going public (5 Dec): no real key in any of 1,255 objects on any branch, no
       sensitive file ever committed, commits carry the GitHub no-reply address
 - [x] Update check seen working against a real published release (6 Dec, with the app's own code: 2.0.0 is
