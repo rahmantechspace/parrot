@@ -1,7 +1,8 @@
 # Branch rules
 
-`protect-main.json` is the rule for the `main` branch. GitHub offers branch rules on a free account only for
-public repositories, so it is applied on the day the repository goes public, not before.
+`protect-main.json` is the rule for the `main` branch. It has been in force since 6 Dec 2026, the day the
+repository became public (GitHub offers branch rules on a free account only for public repositories). On
+GitHub it is ruleset 24843624.
 
 What it does:
 
@@ -12,7 +13,7 @@ What it does:
   "Tests (macOS)". A test keeps these names the same as in the workflow.
 - Nobody bypasses it, the owner included.
 
-Apply it, in this order:
+How it was applied, should it ever have to be done again, in this order:
 
 1. Make the repository public.
 2. In `.github/workflows/ci.yml`, add `push` and `pull_request` to `on:` so the tests run by themselves. Until
@@ -24,5 +25,8 @@ Apply it, in this order:
 4. Check it: Settings → Rules → Rulesets shows `protect-main` as Active, and a direct `git push origin main`
    is refused.
 
-To change the rule later, edit the file and send it with `--method PUT` to
-`repos/rahmantechspace/parrot/rulesets/<id>` (the id is in the answer to step 3).
+To change the rule, edit the file and send it:
+
+    gh api repos/rahmantechspace/parrot/rulesets/24843624 --method PUT --input .github/rulesets/protect-main.json
+
+The edit itself reaches `main` through a pull request, like any other change.
