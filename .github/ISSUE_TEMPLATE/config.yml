@@ -4,6 +4,3 @@ contact_links:
   - name: A security problem
     url: https://github.com/rahmantechspace/parrot/security/advisories/new
     about: Please report it privately here, not in a public issue.
-  - name: A question, or no GitHub account
-    url: mailto:hello@heyparrot.app
-    about: Write to hello@heyparrot.app.
